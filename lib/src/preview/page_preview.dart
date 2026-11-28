@@ -128,6 +128,9 @@ class PagePreview extends StatelessWidget {
     this.onPickItem,
     this.selectedItem,
     this.itemOffset = 0,
+    this.placing = false,
+    this.onPlace,
+    this.hint,
   });
 
   final Service service;
@@ -160,6 +163,14 @@ class PagePreview extends StatelessWidget {
 
   /// L'élément à garder coloré (numéro dans la liste `ecran` de la page).
   final int? selectedItem;
+
+  /// Avec [onPickItem] : placer l'élément choisi plutôt que le désigner. Toucher
+  /// une case appelle [onPlace] avec `(ligne, colonne)`.
+  final bool placing;
+  final void Function(int row, int col)? onPlace;
+
+  /// Une phrase sous l'écran (ce que fait le prochain clic).
+  final String? hint;
 
   /// À ajouter aux numéros d'éléments de l'écran montré : quand il ne montre
   /// qu'un morceau de la page, ses éléments sont renumérotés.
@@ -200,6 +211,14 @@ class PagePreview extends StatelessWidget {
             caption!,
             key: const Key('preview-caption'),
             style: theme.textTheme.labelLarge,
+          ),
+        if (hint != null)
+          Text(
+            hint!,
+            key: const Key('preview-hint'),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
           ),
         if (notice != null)
           Text(
@@ -261,6 +280,8 @@ class PagePreview extends StatelessWidget {
                       selected: selectedItem,
                       itemOffset: itemOffset,
                       onPick: onPickItem,
+                      placing: placing,
+                      onPlace: onPlace,
                       child: screen,
                     ),
             ),

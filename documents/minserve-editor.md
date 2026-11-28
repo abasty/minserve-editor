@@ -491,8 +491,21 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
      case que la page n'a pas écrite ne fait rien. Quand l'aperçu ne montre qu'un morceau (« jusqu'à n » ou
      « n seule »), les numéros sont décalés pour rester ceux de la page (`itemOffset`). Un caractère en
      double hauteur est à son élément sur ses deux lignes.
-   - **9c, modifier sur l'aperçu** (à faire) : cliquer règle la `position`, glisser crée un `rectangle` ou
-     déplace une instruction.
+   - **9c, modifier sur l'aperçu**, en plusieurs temps :
+     - **9c-1, placer par un clic (fait)** : le bouton « Placer » (icône cible) de la barre de la page, actif
+       quand l'instruction choisie dans l'onglet Écran se place (`position`, `rectangle`, `paragraphe`, `ecrit`,
+       `repete`, `affiche`, `date`, `heure`), passe l'aperçu en mode « placer » : le pointeur montre la case
+       visée (en vert), une phrase sous l'écran dit ce que fait le clic, et cliquer écrit la place
+       (`placeScreenItem`). `position`, `rectangle` et `paragraphe` changent leur `ligne` et leur `col` (le reste
+       de leur texte et leur style ne bougent pas). Un texte et les autres instructions qui écrivent au
+       curseur règlent la `position` qui les précède si seuls des attributs (couleur, taille, graphique...) sont
+       entre elle et lui ; sinon une `position` est ajoutée juste avant ces attributs, jamais après (une
+       `position` annule les attributs). L'instruction reste choisie (elle est décalée d'un cran si une
+       `position` a été ajoutée), le mode reste actif pour affiner ; il s'arrête quand on choisit une autre
+       instruction ou un autre onglet. Chaque clic est un « défaire ». Limites : une instruction en double
+       hauteur se place par sa ligne du bas (celle de la `position`) ; les appels de macro ne se placent pas
+       encore (leurs paramètres de position varient).
+     - **9c-2, glisser** (à faire) : glisser pour créer un `rectangle`, déplacer une instruction.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais
 une fois `minterm_view` extrait.

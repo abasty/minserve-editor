@@ -86,6 +86,8 @@ class ScreenPick extends StatefulWidget {
     this.selected,
     this.itemOffset = 0,
     this.onPick,
+    this.placing = false,
+    this.onPlace,
   });
 
   final CellOrigins origins;
@@ -96,6 +98,12 @@ class ScreenPick extends StatefulWidget {
   final int itemOffset;
   final ValueChanged<int>? onPick;
 
+  /// Vrai pour placer l'élément choisi : le pointeur montre la case visée (en
+  /// vert) et toucher l'écran appelle [onPlace] avec `(ligne, colonne)` au lieu
+  /// de choisir un élément.
+  final bool placing;
+  final void Function(int row, int col)? onPlace;
+
   @override
   State<ScreenPick> createState() => _ScreenPickState();
 }
@@ -103,6 +111,9 @@ class ScreenPick extends StatefulWidget {
 class _ScreenPickState extends State<ScreenPick> {
   /// L'élément sous le pointeur (numéro dans l'écran montré, sans le décalage).
   int? _hover;
+
+  /// La case visée en mode « placer ».
+  (int, int)? _target;
 
   int? _itemAt(Offset position) {
     final size = context.size;
@@ -112,6 +123,13 @@ class _ScreenPickState extends State<ScreenPick> {
   }
 
   void _moved(Offset position) {
+    if (widget.placing) {
+      final size = context.size;
+      if (size == null || size.isEmpty) return;
+      final cell = cellAt(position, size);
+      if (cell != _target) setState(() => _target = cell);
+      return;
+    }
     final item = _itemAt(position);
     if (item != _hover) setState(() => _hover = item);
   }
@@ -122,26 +140,40 @@ class _ScreenPickState extends State<ScreenPick> {
     final selected = widget.selected;
     final local = selected == null ? null : selected - widget.itemOffset;
     return MouseRegion(
-      cursor: _hover == null ? MouseCursor.defer : SystemMouseCursors.click,
+      cursor: widget.placing
+          ? SystemMouseCursors.precise
+          : (_hover == null ? MouseCursor.defer : SystemMouseCursors.click),
       onHover: (e) => _moved(e.localPosition),
       onExit: (_) {
-        if (_hover != null) setState(() => _hover = null);
+        if (_hover != null || _target != null) {
+          setState(() {
+            _hover = null;
+            _target = null;
+          });
+        }
       },
       child: GestureDetector(
         key: const Key('screen-pick'),
         behavior: HitTestBehavior.opaque,
         onTapUp: (d) {
+          if (widget.placing) {
+            final size = context.size;
+            if (size == null || size.isEmpty) return;
+            final (row, col) = cellAt(d.localPosition, size);
+            widget.onPlace?.call(row, col);
+            return;
+          }
           final item = _itemAt(d.localPosition);
           if (item != null) widget.onPick?.call(item + widget.itemOffset);
         },
         child: CustomPaint(
           key: const Key('screen-highlight'),
           foregroundPainter: ScreenHighlightPainter(
-            hovered: _hover == null
-                ? const []
-                : widget.origins.cellsOf(_hover!),
+            hovered: widget.placing
+                ? [?_target]
+                : (_hover == null ? const [] : widget.origins.cellsOf(_hover!)),
             selected: local == null ? const [] : widget.origins.cellsOf(local),
-            hoverColor: scheme.primary,
+            hoverColor: widget.placing ? Colors.green.shade600 : scheme.primary,
             selectedColor: Colors.amber.shade700,
           ),
           child: widget.child,

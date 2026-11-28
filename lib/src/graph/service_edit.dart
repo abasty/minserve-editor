@@ -1540,3 +1540,96 @@ String addLibraryMacro(
   }
   return _checked(_placeMacro(text, def, spaced: true));
 }
+
+// --- Placer une instruction à l'écran ---
+
+/// Les instructions qu'on peut placer sur une case de l'écran : celles qui ont
+/// leur propre place (`position`, `rectangle`, `paragraphe`) et celles qui
+/// s'écrivent là où est le curseur.
+const _placeable = {
+  'position',
+  'rectangle',
+  'paragraphe',
+  'ecrit',
+  'repete',
+  'affiche',
+  'date',
+  'heure',
+};
+
+/// Les instructions qui ne changent que l'apparence de ce qui suit : on peut les
+/// laisser entre une `position` et ce qu'elle place.
+const _attributeOnly = {
+  'couleur',
+  'souligne',
+  'inversion',
+  'clignote',
+  'doublehauteur',
+  'doublelargeur',
+  'doubletaille',
+  'taillenormale',
+  'graphique',
+  'texte',
+  'curseur',
+};
+
+/// Vrai si l'instruction [name] se place sur une case de l'écran.
+bool canPlaceScreenItem(String name) => _placeable.contains(name);
+
+/// Place l'instruction [index] de l'écran de [page] sur la case ([row], [col]).
+///
+/// - `position` change sa ligne et sa colonne ; `rectangle` et `paragraphe`
+///   changent les leurs (leur coin en haut à gauche).
+/// - `ecrit`, `repete`, `affiche`, `date` et `heure` s'écrivent là où est le
+///   curseur : on règle la `position` qui les précède, si elle les place
+///   toujours (seuls des attributs — couleur, taille... — sont entre elle et
+///   l'instruction) ; sinon on en ajoute une juste avant ces attributs. Une
+///   `position` annule les attributs : en insérer une après eux les perdrait.
+///
+/// Rend le nouveau texte et la place de l'instruction après la modification (elle
+/// avance d'un cran quand une `position` a été ajoutée avant elle).
+({String text, int index}) placeScreenItem(
+  String text,
+  String page,
+  int index,
+  int row,
+  int col,
+) {
+  _requireValid(text);
+  final items = screenItems(text, page);
+  if (index < 0 || index >= items.length) {
+    throw EditException('Cette instruction n\'existe pas.');
+  }
+  final name = items[index].name;
+  if (!_placeable.contains(name)) {
+    throw EditException(
+      'L\'instruction « $name » ne se place pas sur l\'écran : choisissez un '
+      'texte, une position, un rectangle...',
+    );
+  }
+  String set(String t, int at, String kind) {
+    var out = setScreenParam(t, page, at, kind, 'ligne', row);
+    out = setScreenParam(out, page, at, kind, 'col', col);
+    return out;
+  }
+
+  if (name == 'position' || name == 'rectangle' || name == 'paragraphe') {
+    return (text: set(text, index, name), index: index);
+  }
+
+  // Le début de la suite d'attributs qui précède l'instruction.
+  var start = index;
+  while (start > 0 && _attributeOnly.contains(items[start - 1].name)) {
+    start--;
+  }
+  if (start > 0 && items[start - 1].name == 'position') {
+    return (text: set(text, start - 1, 'position'), index: index);
+  }
+  final out = insertScreenItem(
+    text,
+    page,
+    start,
+    'position: {ligne: $row, col: $col}',
+  );
+  return (text: out, index: index + 1);
+}

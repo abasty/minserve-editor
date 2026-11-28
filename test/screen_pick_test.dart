@@ -6,7 +6,7 @@ import 'package:minserve_editor/src/graph/screen_form.dart';
 import 'package:minserve_editor/src/preview/cell_origins.dart';
 import 'package:minserve_editor/src/preview/screen_pick.dart';
 
-import 'editor_page_test.dart' show pumpEditor, FakeFiles;
+import 'editor_page_test.dart' show pumpEditor, FakeFiles, codeText;
 
 const _service = '''
 debut: a
@@ -156,6 +156,127 @@ pages:
       await tester.pumpAndSettle();
       expect(selected(tester), 4);
       expect(painter(tester).selected, [(1, 1), (1, 2), (1, 3)]);
+    });
+
+    Future<void> openWith(WidgetTester tester, String text) async {
+      await pumpEditor(tester, FakeFiles());
+      await tester.enterText(find.byKey(const Key('code')), text);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('node-a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-page')));
+      await tester.pumpAndSettle();
+    }
+
+    bool canPlace(WidgetTester tester) =>
+        tester
+            .widget<IconButton>(find.byKey(const Key('place-mode')))
+            .onPressed !=
+        null;
+
+    testWidgets('placer un texte : sa position change, un clic suffit', (
+      tester,
+    ) async {
+      await openPage(tester);
+      await tester.tapAt(cell(tester, 3, 7)); // « Bonjour » : élément 2
+      await tester.pumpAndSettle();
+      expect(canPlace(tester), true);
+      await tester.tap(find.byKey(const Key('place-mode')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('preview-hint')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('preview-hint'))).data,
+        contains('instruction 3 (ecrit)'),
+      );
+      await tester.tapAt(cell(tester, 8, 12));
+      await tester.pumpAndSettle();
+      expect(codeText(tester), contains('position: {ligne: 8, col: 12}'));
+      expect(codeText(tester), isNot(contains('ligne: 3, col: 5')));
+      // Le texte est maintenant là, et le mode « placer » reste actif.
+      expect(find.byKey(const Key('preview-hint')), findsOneWidget);
+      expect(selected(tester), 2);
+      // Un seul « défaire » le remet.
+      await tester.tap(find.byKey(const Key('undo')));
+      await tester.pumpAndSettle();
+      expect(codeText(tester), contains('position: {ligne: 3, col: 5}'));
+    });
+
+    testWidgets('le pointeur montre la case visée', (tester) async {
+      await openPage(tester);
+      await tester.tapAt(cell(tester, 3, 7));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('place-mode')));
+      await tester.pumpAndSettle();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(cell(tester, 14, 22));
+      await tester.pump();
+      expect(painter(tester).hovered, [(14, 22)]);
+      // Ce n'est plus l'élément qu'on désigne : un clic ne change pas de choix.
+      expect(selected(tester), 2);
+    });
+
+    testWidgets('un texte sans position : une position est ajoutée avant lui', (
+      tester,
+    ) async {
+      await openWith(tester, '''
+debut: a
+pages:
+  a:
+    ecran:
+      - efface
+      - ecrit: "x"
+''');
+      await tester.tapAt(cell(tester, 1, 1));
+      await tester.pumpAndSettle();
+      expect(selected(tester), 1);
+      await tester.tap(find.byKey(const Key('place-mode')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(cell(tester, 5, 6));
+      await tester.pumpAndSettle();
+      expect(
+        codeText(tester),
+        contains(
+          '      - efface\n'
+          '      - position: {ligne: 5, col: 6}\n'
+          '      - ecrit: "x"',
+        ),
+      );
+      // La position ajoutée avant l'instruction l'a décalée : elle reste choisie.
+      expect(selected(tester), 2);
+    });
+
+    testWidgets('une instruction qui ne se place pas : le bouton est éteint', (
+      tester,
+    ) async {
+      await openPage(tester);
+      // Pas d'instruction choisie.
+      expect(canPlace(tester), false);
+      await tester.tapAt(cell(tester, 3, 7));
+      await tester.pumpAndSettle();
+      expect(canPlace(tester), true);
+      // « efface » (élément 0) ne se place pas.
+      await tester.ensureVisible(find.byKey(const Key('screen-row-0')));
+      await tester.tap(find.byKey(const Key('screen-row-0')));
+      await tester.pumpAndSettle();
+      expect(selected(tester), 0);
+      expect(canPlace(tester), false);
+    });
+
+    testWidgets('le mode « placer » s\'arrête quand on change d\'instruction', (
+      tester,
+    ) async {
+      await openPage(tester);
+      await tester.tapAt(cell(tester, 3, 7));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('place-mode')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('preview-hint')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('screen-row-4')));
+      await tester.tap(find.byKey(const Key('screen-row-4')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('preview-hint')), findsNothing);
     });
 
     testWidgets('l\'aperçu d\'une page non modifiable ne réagit pas', (
