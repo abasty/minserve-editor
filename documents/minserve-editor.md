@@ -505,7 +505,20 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        instruction ou un autre onglet. Chaque clic est un « défaire ». Limites : une instruction en double
        hauteur se place par sa ligne du bas (celle de la `position`) ; les appels de macro ne se placent pas
        encore (leurs paramètres de position varient).
-     - **9c-2, glisser** (à faire) : glisser pour créer un `rectangle`, déplacer une instruction.
+     - **9c-2, glisser (fait)** : l'aperçu en grand reçoit les événements du pointeur directement (`Listener`,
+       pas de seuil de glisser : un glisser commence en quittant la case de départ, sur la même case c'est un
+       clic). **Déplacer** : glisser un élément qui se place (mêmes instructions qu'en 9c-1) le choisit et le
+       déplace de l'écart en lignes et colonnes (`shiftScreenItem` : sa place écrite dans le service —
+       `screenItemPlace`, qui lit sa propre table ou la `position` qui le gouverne — plus l'écart, ramenée dans
+       l'écran ; sans place écrite, la case où commence ce qu'il écrit, `CellOrigins.anchorOf`, sert de repère) ;
+       pendant le glisser, l'élément est montré en vert à sa future place. Un appel de macro ou un élément qui
+       n'écrit rien ne se glisse pas. **Dessiner** : le bouton « Rectangle » (carré) passe en mode dessin ;
+       un glisser d'une case à l'autre (dans n'importe quel sens, rectangle vert pendant le glisser) ajoute un
+       `rectangle: {ligne, col, largeur, hauteur, couleur: bleu}` (`addScreenRectangle`) après l'instruction
+       choisie (à la fin sinon), le choisit et quitte le mode : on règle sa couleur dans l'onglet Écran. Les
+       modes « placer » et « rectangle » s'excluent et s'arrêtent en quittant l'onglet Écran. Chaque
+       opération est un « défaire ». Une taille que le serveur refuse (rectangle qui dépasse l'écran) est
+       refusée avec son message, texte inchangé.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais
 une fois `minterm_view` extrait.

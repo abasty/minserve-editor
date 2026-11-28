@@ -147,4 +147,95 @@ void main() {
       throwsA(isA<EditException>()),
     );
   });
+
+  group('déplacer', () {
+    test('la place connue : celle de la position qui gouverne', () {
+      final text = page('''
+      - efface
+      - position: {ligne: 3, col: 5}
+      - couleur: {texte: rouge}
+      - ecrit: "x"
+      - ecrit: "y"
+      - rectangle: {ligne: 7, col: 8, largeur: 2, hauteur: 2, couleur: bleu}
+''');
+      expect(screenItemPlace(text, 'a', 1), (3, 5));
+      expect(screenItemPlace(text, 'a', 3), (3, 5));
+      // « y » est précédé d'un texte : pas de position qui le gouverne.
+      expect(screenItemPlace(text, 'a', 4), isNull);
+      expect(screenItemPlace(text, 'a', 5), (7, 8));
+      expect(screenItemPlace(text, 'a', 0), isNull);
+      expect(screenItemPlace(text, 'a', 99), isNull);
+    });
+
+    test('une position en expression : place inconnue', () {
+      final text = page('''
+      - position: {ligne: "\$(2 + 1)", col: 5}
+      - ecrit: "x"
+''');
+      expect(screenItemPlace(text, 'a', 1), isNull);
+    });
+
+    test('décaler : la place actuelle plus l\'écart', () {
+      final text = page('''
+      - position: {ligne: 3, col: 5}
+      - ecrit: "x"
+''');
+      final r = shiftScreenItem(text, 'a', 1, 4, -2);
+      expect(r.index, 1);
+      expect(r.text, contains('position: {ligne: 7, col: 3}'));
+    });
+
+    test('décaler au-delà de l\'écran : ramené au bord', () {
+      final text = page('''
+      - position: {ligne: 3, col: 5}
+      - ecrit: "x"
+''');
+      final r = shiftScreenItem(text, 'a', 1, 100, -100);
+      expect(r.text, contains('position: {ligne: 24, col: 1}'));
+    });
+
+    test('sans place écrite : la case repère donnée', () {
+      final text = page('''
+      - ecrit: "x"
+''');
+      final r = shiftScreenItem(text, 'a', 0, 2, 3, fallback: (1, 1));
+      // Une position est ajoutée avant le texte, à la case repère décalée.
+      expect(r.index, 1);
+      expect(r.text, contains('position: {ligne: 3, col: 4}'));
+      expect(
+        () => shiftScreenItem(text, 'a', 0, 2, 3),
+        throwsA(isA<EditException>()),
+      );
+    });
+  });
+
+  group('dessiner un rectangle', () {
+    test('ajouté à la place voulue, avec sa taille et sa couleur', () {
+      final text = page('''
+      - efface
+      - ecrit: "x"
+''');
+      final r = addScreenRectangle(text, 'a', 1, 4, 6, 10, 3);
+      expect(r.index, 1);
+      expect(
+        r.text,
+        contains(
+          '      - efface\n'
+          '      - rectangle: {ligne: 4, col: 6, largeur: 10, hauteur: 3, '
+          'couleur: bleu}\n'
+          '      - ecrit: "x"',
+        ),
+      );
+      final end = addScreenRectangle(text, 'a', 2, 1, 1, 40, 1, color: 'rouge');
+      expect(end.text, contains('largeur: 40, hauteur: 1, couleur: rouge}'));
+    });
+
+    test('une taille que le serveur refuse : texte inchangé', () {
+      final text = page('      - efface\n');
+      expect(
+        () => addScreenRectangle(text, 'a', 1, 4, 35, 10, 3),
+        throwsA(isA<EditException>()),
+      );
+    });
+  });
 }

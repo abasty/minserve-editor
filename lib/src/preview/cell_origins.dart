@@ -38,6 +38,21 @@ class CellOrigins {
         if (_origin[r][c] == item) (r, c),
   ];
 
+  /// La case où commence ce que l'élément [item] écrit : la colonne la plus à
+  /// gauche et, dans celle-ci, la ligne la plus basse (un caractère en double
+  /// hauteur occupe deux lignes, et c'est celle du bas que la `position` donne).
+  /// `null` si l'élément n'a écrit aucune case.
+  (int, int)? anchorOf(int item) {
+    final cells = cellsOf(item);
+    if (cells.isEmpty) return null;
+    final col = cells.map((e) => e.$2).reduce((a, b) => a < b ? a : b);
+    final row = cells
+        .where((e) => e.$2 == col)
+        .map((e) => e.$1)
+        .reduce((a, b) => a > b ? a : b);
+    return (row, col);
+  }
+
   /// Les éléments qui ont écrit au moins une case, en ordre croissant.
   List<int> get items => ({
     for (final line in _origin)

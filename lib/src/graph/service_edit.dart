@@ -1576,6 +1576,42 @@ const _attributeOnly = {
 /// Vrai si l'instruction [name] se place sur une case de l'écran.
 bool canPlaceScreenItem(String name) => _placeable.contains(name);
 
+/// Où est la `position` qui place l'instruction [index] : `(début, position)`.
+/// [début] est la place du début de la suite d'attributs qui la précède (où
+/// ajouter une `position` s'il n'y en a pas) ; [position] est le numéro de la
+/// `position` qui la gouverne (seuls des attributs sont entre elle et
+/// l'instruction), ou `null`.
+(int, int?) _governingPosition(List<ScreenItem> items, int index) {
+  var start = index;
+  while (start > 0 && _attributeOnly.contains(items[start - 1].name)) {
+    start--;
+  }
+  final before = start > 0 && items[start - 1].name == 'position'
+      ? start - 1
+      : null;
+  return (start, before);
+}
+
+/// La place écrite dans le service de l'instruction [index] de [page] :
+/// `(ligne, colonne)` de sa propre table (`position`, `rectangle`,
+/// `paragraphe`) ou de la `position` qui la gouverne. `null` si elle n'est pas
+/// connue (pas de `position`) ou si ce ne sont pas des entiers (une expression).
+(int, int)? screenItemPlace(String text, String page, int index) {
+  final items = screenItems(text, page);
+  if (index < 0 || index >= items.length) return null;
+  var at = index;
+  var name = items[index].name;
+  if (name != 'position' && name != 'rectangle' && name != 'paragraphe') {
+    final governing = _governingPosition(items, index).$2;
+    if (governing == null) return null;
+    at = governing;
+    name = 'position';
+  }
+  final row = valueAt(text, ['pages', page, 'ecran', at, name, 'ligne']);
+  final col = valueAt(text, ['pages', page, 'ecran', at, name, 'col']);
+  return row is int && col is int ? (row, col) : null;
+}
+
 /// Place l'instruction [index] de l'écran de [page] sur la case ([row], [col]).
 ///
 /// - `position` change sa ligne et sa colonne ; `rectangle` et `paragraphe`
@@ -1617,13 +1653,9 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
     return (text: set(text, index, name), index: index);
   }
 
-  // Le début de la suite d'attributs qui précède l'instruction.
-  var start = index;
-  while (start > 0 && _attributeOnly.contains(items[start - 1].name)) {
-    start--;
-  }
-  if (start > 0 && items[start - 1].name == 'position') {
-    return (text: set(text, start - 1, 'position'), index: index);
+  final (start, governing) = _governingPosition(items, index);
+  if (governing != null) {
+    return (text: set(text, governing, 'position'), index: index);
   }
   final out = insertScreenItem(
     text,
@@ -1632,4 +1664,53 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
     'position: {ligne: $row, col: $col}',
   );
   return (text: out, index: index + 1);
+}
+
+/// Déplace l'instruction [index] de [dRow] lignes et [dCol] colonnes : sa place
+/// actuelle ([screenItemPlace], ou [fallback] si le service ne la dit pas) plus
+/// l'écart, ramenée dans l'écran (lignes 0 à 24, colonnes 1 à 40).
+({String text, int index}) shiftScreenItem(
+  String text,
+  String page,
+  int index,
+  int dRow,
+  int dCol, {
+  (int, int)? fallback,
+}) {
+  final current = screenItemPlace(text, page, index) ?? fallback;
+  if (current == null) {
+    throw EditException(
+      'La place de cette instruction n\'est pas écrite en nombres : '
+      'modifiez-la dans le texte.',
+    );
+  }
+  return placeScreenItem(
+    text,
+    page,
+    index,
+    (current.$1 + dRow).clamp(0, 24),
+    (current.$2 + dCol).clamp(1, 40),
+  );
+}
+
+/// Ajoute à l'écran de [page], à la place [at], un `rectangle` de [width] colonnes
+/// sur [height] lignes dont le coin en haut à gauche est en ([row], [col]).
+({String text, int index}) addScreenRectangle(
+  String text,
+  String page,
+  int at,
+  int row,
+  int col,
+  int width,
+  int height, {
+  String color = 'bleu',
+}) {
+  final out = insertScreenItem(
+    text,
+    page,
+    at,
+    'rectangle: {ligne: $row, col: $col, largeur: $width, hauteur: $height, '
+    'couleur: $color}',
+  );
+  return (text: out, index: at);
 }

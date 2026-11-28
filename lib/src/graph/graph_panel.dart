@@ -103,6 +103,9 @@ class _GraphPanelState extends State<GraphPanel> {
   /// Placer l'instruction choisie en touchant l'écran de l'aperçu.
   var _placing = false;
 
+  /// Dessiner un rectangle en glissant sur l'écran de l'aperçu.
+  var _drawing = false;
+
   /// L'instruction choisie dans l'onglet Écran, et ce que l'aperçu en montre :
   /// la page entière, l'écran jusqu'à elle, ou elle seule.
   int? _instr;
@@ -619,6 +622,10 @@ class _GraphPanelState extends State<GraphPanel> {
     final text = widget.editing?.text();
     final at = _instrIn(name);
     final placing = _canPlace(name);
+    final drawing = _canDraw(name);
+    final names = text == null
+        ? const <String>[]
+        : [for (final i in screenItems(text, name)) i.name];
     var shown = service;
     String? caption;
     String? notice;
@@ -654,10 +661,20 @@ class _GraphPanelState extends State<GraphPanel> {
       onPickItem: widget.editing == null ? null : _pickFromPreview,
       placing: placing,
       onPlace: (row, col) => _placeAt(name, row, col),
+      drawing: drawing,
+      onDraw: (r1, c1, r2, c2) => _drawRect(name, r1, c1, r2, c2),
+      // Glisser un texte, une position, un rectangle... le déplace.
+      canMove: (item) =>
+          item >= 0 && item < names.length && canPlaceScreenItem(names[item]),
+      onMove: (item, dRow, dCol, anchor) =>
+          _moveItem(name, item, dRow, dCol, anchor),
       hint: placing
           ? 'Cliquez sur la case où placer l\'instruction ${at! + 1} '
                 '(${_instrName(name, at)}).'
-          : null,
+          : (drawing
+                ? 'Glissez sur l\'écran pour dessiner un rectangle : il '
+                      's\'ajoute après l\'instruction choisie (ou à la fin).'
+                : null),
       selectedItem: _tab == _PageTab.screen ? at : null,
       itemOffset: partial && notice == null && _scope == _Scope.only ? at : 0,
     );
@@ -682,6 +699,63 @@ class _GraphPanelState extends State<GraphPanel> {
   /// est-il demandé) ?
   bool _canPlace(String page) {
     return _placing && _placeable(page);
+  }
+
+  /// Le mode « rectangle » est-il demandé et possible ?
+  bool _canDraw(String page) =>
+      _drawing && _tab == _PageTab.screen && widget.editing != null;
+
+  /// Un rectangle a été dessiné de la case (r1, c1) à la case (r2, c2) : il
+  /// s'ajoute après l'instruction choisie (ou à la fin de l'écran).
+  void _drawRect(String page, int r1, int c1, int r2, int c2) {
+    final editing = widget.editing;
+    if (editing == null) return;
+    final top = max(1, min(r1, r2));
+    final bottom = max(1, max(r1, r2));
+    final left = min(c1, c2);
+    final right = max(c1, c2);
+    var index = 0;
+    final done = editing.apply((t) {
+      final at = _instrIn(page);
+      final place = at == null ? screenItems(t, page).length : at + 1;
+      final r = addScreenRectangle(
+        t,
+        page,
+        place,
+        top,
+        left,
+        right - left + 1,
+        bottom - top + 1,
+      );
+      index = r.index;
+      return r.text;
+    });
+    // Le rectangle est choisi : on règle sa couleur dans l'onglet Écran.
+    if (done) {
+      setState(() {
+        _instr = index;
+        _drawing = false;
+      });
+    }
+  }
+
+  /// L'élément [item] a été glissé de [dRow] lignes et [dCol] colonnes.
+  void _moveItem(
+    String page,
+    int item,
+    int dRow,
+    int dCol,
+    (int, int)? anchor,
+  ) {
+    final editing = widget.editing;
+    if (editing == null) return;
+    var index = item;
+    final done = editing.apply((t) {
+      final r = shiftScreenItem(t, page, item, dRow, dCol, fallback: anchor);
+      index = r.index;
+      return r.text;
+    });
+    if (done) setState(() => _instr = index);
   }
 
   /// Place l'instruction choisie sur la case ([row], [col]) de l'écran.
@@ -797,7 +871,25 @@ class _GraphPanelState extends State<GraphPanel> {
             icon: const Icon(Icons.ads_click),
             selectedIcon: const Icon(Icons.ads_click, fill: 1),
             onPressed: _placeable(name)
-                ? () => setState(() => _placing = !_placing)
+                ? () => setState(() {
+                    _placing = !_placing;
+                    _drawing = false;
+                  })
+                : null,
+          ),
+          IconButton(
+            key: const Key('rect-mode'),
+            tooltip: _tab == _PageTab.screen
+                ? 'Dessiner un rectangle : glissez sur l\'écran'
+                : 'Dessiner un rectangle (onglet Écran)',
+            isSelected: _drawing,
+            icon: const Icon(Icons.crop_square),
+            selectedIcon: const Icon(Icons.crop_square, fill: 1),
+            onPressed: _tab == _PageTab.screen && widget.editing != null
+                ? () => setState(() {
+                    _drawing = !_drawing;
+                    _placing = false;
+                  })
                 : null,
           ),
           IconButton(
@@ -1108,7 +1200,10 @@ class _GraphPanelState extends State<GraphPanel> {
                     selected: {tab},
                     onSelectionChanged: (v) => setState(() {
                       _tab = v.single;
-                      if (_tab != _PageTab.screen) _placing = false;
+                      if (_tab != _PageTab.screen) {
+                        _placing = false;
+                        _drawing = false;
+                      }
                     }),
                   ),
                 ),
