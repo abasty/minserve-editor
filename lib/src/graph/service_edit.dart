@@ -896,68 +896,10 @@ String moveScreenItem(String text, String page, int index, int delta) {
   return _checked(s.lines.join('\n'));
 }
 
-/// L'ancien nom de chaque clé d'instruction d'écran, par instruction (nouveau
-/// nom → ancien nom). Le serveur accepte les deux écritures ; l'éditeur lit les
-/// deux, et écrit celle que la table emploie déjà (ou la nouvelle pour une table
-/// neuve). Voir `documents/HARMONISATION-NOMS.md` de Minserve.
-const screenKeyAliases = <String, Map<String, String>>{
-  'position': {'L': 'ligne', 'C': 'col'},
-  'deplace': {'dL': 'ligne', 'dC': 'col'},
-  'couleur': {'encre': 'texte'},
-  'rectangle': {
-    'L': 'ligne',
-    'C': 'col',
-    'cols': 'largeur',
-    'ligs': 'hauteur',
-    'fond': 'couleur',
-  },
-  'paragraphe': {
-    'L': 'ligne',
-    'ligs': 'hauteur',
-    'C': 'col',
-    'cols': 'largeur',
-    'encre': 'couleur',
-  },
-  'zonesaisie': {
-    'L': 'ligne',
-    'C': 'col',
-    'cols': 'longueur',
-    'encre': 'couleur',
-  },
-  'zonemessage': {'L': 'ligne', 'ligs': 'hauteur', 'encre': 'couleur'},
-};
-
-/// Le nouveau nom de la clé [key] de l'instruction [instruction] (que [key] soit
-/// écrite sous son ancien ou son nouveau nom).
-String screenKeyName(String instruction, String key) {
-  final aliases = screenKeyAliases[instruction];
-  if (aliases == null) return key;
-  for (final e in aliases.entries) {
-    if (e.value == key) return e.key;
-  }
-  return key;
-}
-
-/// Le nom sous lequel la table [map] de l'instruction [instruction] écrit (ou
-/// écrirait) la clé [key], donnée sous l'un ou l'autre nom : celui qu'elle
-/// emploie ; si la clé n'y est pas, l'ancien nom quand la table écrit déjà
-/// d'autres clés à l'ancien nom, sinon le nouveau.
-String screenKeyIn(YamlMap? map, String instruction, String key) {
-  final neu = screenKeyName(instruction, key);
-  final old = screenKeyAliases[instruction]?[neu];
-  if (old == null || map == null) return neu;
-  if (map.containsKey(neu)) return neu;
-  if (map.containsKey(old)) return old;
-  final aliases = screenKeyAliases[instruction]!.values.toSet();
-  return map.keys.any(aliases.contains) ? old : neu;
-}
-
 /// Écrit le paramètre [key] de l'instruction [index] de l'écran de [page], par
-/// exemple `L` de `position: {L: 3, C: 5}` ([name] est `position`). [key] peut
-/// être donnée sous l'ancien (`ligne`) ou le nouveau nom : la table garde celui
-/// qu'elle emploie. [value] à `null` retire le paramètre. Seules les tables
-/// écrites en ligne (`{...}`) se modifient ainsi ; le reste du texte ne change
-/// pas.
+/// exemple `L` de `position: {L: 3, C: 5}` ([name] est `position`). [value] à
+/// `null` retire le paramètre. Seules les tables écrites en ligne (`{...}`) se
+/// modifient ainsi ; le reste du texte ne change pas.
 String setScreenParam(
   String text,
   String page,
@@ -974,7 +916,6 @@ String setScreenParam(
       'Cette instruction n\'est pas écrite en ligne : modifiez-la dans le texte.',
     );
   }
-  key = screenKeyIn(map, name, key);
   final e = YamlEditor(text);
   if (value == null) {
     if (!map.containsKey(key)) return text;
@@ -1230,30 +1171,6 @@ class ExtractParam {
   final String name;
 }
 
-/// Le nom proposé pour le paramètre d'une macro qui remplace la valeur de la clé
-/// [key] de l'instruction [instruction], d'après les conventions du service
-/// d'exemple : `L` et `C` (coordonnées), `ligs` et `cols` (nombres de lignes et de
-/// colonnes), `encre` et `fond` (couleurs). Les autres gardent le nom de leur clé.
-String _paramName(String instruction, String key) {
-  switch (key) {
-    case 'ligne':
-      return 'L';
-    case 'col':
-      return 'C';
-    case 'hauteur':
-      return 'ligs';
-    case 'largeur':
-      return 'cols';
-    case 'texte' when instruction == 'couleur':
-      return 'encre';
-    case 'couleur'
-        when instruction == 'rectangle' || instruction == 'paragraphe':
-      return 'fond';
-    default:
-      return key;
-  }
-}
-
 /// Les valeurs des instructions [from] à [to] de la page [page] qu'on peut
 /// rendre variables : les entiers et les textes des instructions à paramètres en
 /// ligne, et le texte d'un `ecrit`. Les blocs sur plusieurs lignes (`si`,
@@ -1282,11 +1199,10 @@ List<ExtractValue> extractableValues(
         if (scalar is! YamlScalar) continue;
         final v = scalar.value;
         final k = '${(e.key as YamlNode).value}';
-        final base = _paramName(key, k);
         if (v is int) {
-          found.add((i, [key, k], v, MacroType.entier, base));
+          found.add((i, [key, k], v, MacroType.entier, k));
         } else if (v is String && !v.contains(r'$')) {
-          found.add((i, [key, k], v, MacroType.texte, base));
+          found.add((i, [key, k], v, MacroType.texte, k));
         }
       }
     } else if (value is YamlScalar &&
@@ -1693,8 +1609,8 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
   }
   final table = valueAt(text, ['pages', page, 'ecran', at, name]);
   if (table is! YamlMap) return null;
-  final row = table[screenKeyIn(table, name, 'L')];
-  final col = table[screenKeyIn(table, name, 'C')];
+  final row = table['L'];
+  final col = table['C'];
   return row is int && col is int ? (row, col) : null;
 }
 

@@ -20,7 +20,7 @@ const screenPalette = <(String, String)>[
   ('efface — efface l\'écran', 'efface'),
   ('position — place le curseur', 'position: {L: 1, C: 1}'),
   ('ecrit — écrit du texte', 'ecrit: "Texte"'),
-  ('couleur — couleur du texte ou du fond', 'couleur: {texte: blanc}'),
+  ('couleur — couleur du texte ou du fond', 'couleur: {encre: blanc}'),
   (
     'rectangle — rectangle plein',
     'rectangle: {L: 1, C: 1, cols: 10, ligs: 1, fond: blanc}',
@@ -696,16 +696,14 @@ extension on _ScreenFormState {
   }
 
   Widget _param(ScreenItem item, String name, YamlMap map, _Param p) {
-    // Le champ porte le nom que la table écrit (`ligne` ou `L`...).
-    final shown = screenKeyIn(map, name, p.key);
-    final key = Key('screen-$page-${item.index}-$shown');
-    final current = map[shown] == null ? '' : '${map[shown]}';
+    final key = Key('screen-$page-${item.index}-${p.key}');
+    final current = map[p.key] == null ? '' : '${map[p.key]}';
     bool write(Object? v) =>
         apply((t) => setScreenParam(t, page, item.index, name, p.key, v));
     if (p.kind == _Kind.color) {
       return ColorPick(
         key: key,
-        label: shown,
+        label: p.key,
         value: current,
         required: p.required,
         onChanged: (v) => write(v.isEmpty ? null : v),
@@ -714,7 +712,7 @@ extension on _ScreenFormState {
     return CommitField(
       key: key,
       width: p.width,
-      label: shown,
+      label: p.key,
       value: current,
       onCommit: (v) {
         final text = v.trim();

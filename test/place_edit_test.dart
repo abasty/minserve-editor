@@ -26,20 +26,20 @@ void main() {
     final text = page('''
       - efface
       # le titre
-      - position: {ligne: 3, col: 5}   # ici
+      - position: {L: 3, C: 5}   # ici
       - ecrit: "Bonjour"
 ''');
     final r = placeScreenItem(text, 'a', 1, 12, 20);
     expect(r.index, 1);
     expect(r.text, contains('# le titre'));
-    expect(r.text, contains('position: {ligne: 12, col: 20}'));
+    expect(r.text, contains('position: {L: 12, C: 20}'));
     expect(r.text, contains('ecrit: "Bonjour"'));
     expect(r.text.split('\n').length, text.split('\n').length);
   });
 
   test('un rectangle : son coin change, pas sa taille', () {
     final text = page('''
-      - rectangle: {L: 2, C: 3, cols: 10, ligs: 4, couleur: rouge}
+      - rectangle: {L: 2, C: 3, cols: 10, ligs: 4, fond: rouge}
 ''');
     final r = placeScreenItem(text, 'a', 0, 7, 9);
     expect(r.text, contains('rectangle: {L: 7, C: 9, cols: 10, ligs: 4'));
@@ -47,25 +47,25 @@ void main() {
 
   test('un texte précédé de sa position : on règle cette position', () {
     final text = page('''
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "Bonjour"
 ''');
     final r = placeScreenItem(text, 'a', 1, 8, 2);
     expect(r.index, 1);
-    expect(r.text, contains('position: {ligne: 8, col: 2}'));
+    expect(r.text, contains('position: {L: 8, C: 2}'));
     expect('position'.allMatches(r.text).length, 1);
   });
 
   test('des attributs entre la position et le texte restent en place', () {
     final text = page('''
-      - position: {ligne: 3, col: 5}
-      - couleur: {texte: rouge}
+      - position: {L: 3, C: 5}
+      - couleur: {encre: rouge}
       - doublehauteur
       - ecrit: "Titre"
 ''');
     final r = placeScreenItem(text, 'a', 3, 10, 11);
     expect(r.index, 3);
-    expect(r.text, contains('position: {ligne: 10, col: 11}'));
+    expect(r.text, contains('position: {L: 10, C: 11}'));
     // Pas de position ajoutée : elle aurait annulé la couleur.
     expect('position'.allMatches(r.text).length, 1);
   });
@@ -73,7 +73,7 @@ void main() {
   test('un texte sans position : on en ajoute une avant ses attributs', () {
     final text = page('''
       - efface
-      - couleur: {texte: rouge}
+      - couleur: {encre: rouge}
       - doublehauteur
       - ecrit: "Titre"
 ''');
@@ -85,7 +85,7 @@ void main() {
       contains(
         '      - efface\n'
         '      - position: {L: 5, C: 6}\n'
-        '      - couleur: {texte: rouge}\n'
+        '      - couleur: {encre: rouge}\n'
         '      - doublehauteur\n'
         '      - ecrit: "Titre"',
       ),
@@ -94,7 +94,7 @@ void main() {
 
   test('un texte qui en suit un autre a sa propre position', () {
     final text = page('''
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "un"
       - ecrit: "deux"
 ''');
@@ -104,7 +104,7 @@ void main() {
     expect(
       r.text,
       contains(
-        '      - position: {ligne: 3, col: 5}\n'
+        '      - position: {L: 3, C: 5}\n'
         '      - ecrit: "un"\n'
         '      - position: {L: 9, C: 9}\n'
         '      - ecrit: "deux"',
@@ -135,8 +135,8 @@ void main() {
   test('une position écrite autrement qu\'en ligne : on le dit', () {
     final text = page('''
       - position:
-          ligne: 3
-          col: 5
+          L: 3
+          C: 5
       - ecrit: "x"
 ''');
     expect(
@@ -149,8 +149,8 @@ void main() {
     test('la place connue : celle de la position qui gouverne', () {
       final text = page('''
       - efface
-      - position: {ligne: 3, col: 5}
-      - couleur: {texte: rouge}
+      - position: {L: 3, C: 5}
+      - couleur: {encre: rouge}
       - ecrit: "x"
       - ecrit: "y"
       - rectangle: {L: 7, C: 8, cols: 2, ligs: 2, fond: bleu}
@@ -166,7 +166,7 @@ void main() {
 
     test('une position en expression : place inconnue', () {
       final text = page('''
-      - position: {ligne: "\$(2 + 1)", col: 5}
+      - position: {L: "\$(2 + 1)", C: 5}
       - ecrit: "x"
 ''');
       expect(screenItemPlace(text, 'a', 1), isNull);
@@ -174,21 +174,21 @@ void main() {
 
     test('décaler : la place actuelle plus l\'écart', () {
       final text = page('''
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "x"
 ''');
       final r = shiftScreenItem(text, 'a', 1, 4, -2);
       expect(r.index, 1);
-      expect(r.text, contains('position: {ligne: 7, col: 3}'));
+      expect(r.text, contains('position: {L: 7, C: 3}'));
     });
 
     test('décaler au-delà de l\'écran : ramené au bord', () {
       final text = page('''
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "x"
 ''');
       final r = shiftScreenItem(text, 'a', 1, 100, -100);
-      expect(r.text, contains('position: {ligne: 24, col: 1}'));
+      expect(r.text, contains('position: {L: 24, C: 1}'));
     });
 
     test('sans place écrite : la case repère donnée', () {

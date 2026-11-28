@@ -9,7 +9,7 @@ pages:
   a:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1, couleur: rouge}
+      zonesaisie: {L: 24, C: 1, cols: 1, encre: rouge}
       validation: [envoi, retour]
     action:
       saisies:
@@ -101,12 +101,12 @@ void main() {
 
   testWidgets('saisie : changer la longueur et la casse', (tester) async {
     await open(tester, 'Saisie');
-    await submit(tester, const Key('input-longueur-a'), '3');
-    expect(codeText(tester), contains('longueur: 3'));
+    await submit(tester, const Key('input-cols-a'), '3');
+    expect(codeText(tester), contains('cols: 3'));
     await pick(tester, const Key('input-casse'), 'Majuscules');
     expect(codeText(tester), contains('casse: majuscules'));
     // Les autres réglages de la zone sont conservés.
-    expect(codeText(tester), contains('couleur: rouge'));
+    expect(codeText(tester), contains('encre: rouge'));
     await pick(tester, const Key('input-casse'), 'Telle quelle');
     expect(codeText(tester), isNot(contains('casse')));
   });
@@ -115,10 +115,10 @@ void main() {
     tester,
   ) async {
     await open(tester, 'Saisie');
-    await submit(tester, const Key('input-longueur-a'), 'abc');
-    expect(codeText(tester), contains('longueur: 1'));
-    await submit(tester, const Key('input-longueur-a'), '99');
-    expect(codeText(tester), contains('longueur: 1'));
+    await submit(tester, const Key('input-cols-a'), 'abc');
+    expect(codeText(tester), contains('cols: 1'));
+    await submit(tester, const Key('input-cols-a'), '99');
+    expect(codeText(tester), contains('cols: 1'));
     expect(find.byType(SnackBar), findsOneWidget);
   });
 

@@ -7,91 +7,32 @@ import 'editor_page_test.dart' show pumpEditor, FakeFiles, codeText;
 String page(String ecran) => 'debut: a\npages:\n  a:\n    ecran:\n$ecran';
 
 void main() {
-  group('les deux écritures des clés', () {
-    test('le nouveau nom d\'une clé, donnée sous l\'un ou l\'autre nom', () {
-      expect(screenKeyName('position', 'ligne'), 'L');
-      expect(screenKeyName('position', 'L'), 'L');
-      expect(screenKeyName('rectangle', 'largeur'), 'cols');
-      expect(screenKeyName('rectangle', 'couleur'), 'fond');
-      expect(screenKeyName('paragraphe', 'couleur'), 'encre');
-      expect(screenKeyName('couleur', 'texte'), 'encre');
-      expect(screenKeyName('couleur', 'fond'), 'fond');
-      expect(screenKeyName('deplace', 'col'), 'dC');
-      // Une clé qui n'a pas de nouveau nom, ou une instruction qui n'en a pas.
-      expect(screenKeyName('repete', 'nombre'), 'nombre');
-      expect(screenKeyName('position', 'valeur'), 'valeur');
-    });
-
-    test('l\'écriture de la table : la sienne, sinon la nouvelle', () {
-      final old = valueAt(page('      - position: {ligne: 3, col: 5}\n'), [
-        'pages',
-        'a',
-        'ecran',
-        0,
-        'position',
-      ]) as dynamic;
-      final neu = valueAt(page('      - position: {L: 3, C: 5}\n'), [
-        'pages',
-        'a',
-        'ecran',
-        0,
-        'position',
-      ]) as dynamic;
-      final partial = valueAt(page('      - rectangle: {ligne: 1, col: 2}\n'), [
-        'pages',
-        'a',
-        'ecran',
-        0,
-        'rectangle',
-      ]) as dynamic;
-      expect(screenKeyIn(old, 'position', 'L'), 'ligne');
-      expect(screenKeyIn(old, 'position', 'ligne'), 'ligne');
-      expect(screenKeyIn(neu, 'position', 'ligne'), 'L');
-      // Une clé absente d'une table écrite à l'ancienne : à l'ancienne aussi.
-      expect(screenKeyIn(partial, 'rectangle', 'cols'), 'largeur');
-      expect(screenKeyIn(partial, 'rectangle', 'fond'), 'couleur');
-      // Une table neuve : le nouveau nom.
-      expect(screenKeyIn(null, 'rectangle', 'largeur'), 'cols');
-    });
-
-    test('modifier un paramètre : la table garde son écriture', () {
-      final old = page('      - position: {ligne: 3, col: 5}\n');
+  group('les clés avec leurs nouveaux noms', () {
+    test('modifier, ajouter, retirer un paramètre', () {
       final neu = page('      - position: {L: 3, C: 5}\n');
-      // Donné sous l'un ou l'autre nom, c'est la même clé.
-      for (final key in ['L', 'ligne']) {
-        expect(
-          setScreenParam(old, 'a', 0, 'position', key, 9),
-          contains('position: {ligne: 9, col: 5}'),
-        );
-        expect(
-          setScreenParam(neu, 'a', 0, 'position', key, 9),
-          contains('position: {L: 9, C: 5}'),
-        );
-      }
-    });
-
-    test('ajouter une clé à une table : dans le style de la table', () {
-      final old = page(
-        '      - paragraphe: {valeur: "x", ligne: 1, hauteur: 2}\n',
-      );
-      final neu = page('      - paragraphe: {valeur: "x", L: 1, ligs: 2}\n');
       expect(
-        setScreenParam(old, 'a', 0, 'paragraphe', 'cols', 20),
-        contains('{valeur: "x", ligne: 1, hauteur: 2, largeur: 20}'),
+        setScreenParam(neu, 'a', 0, 'position', 'L', 9),
+        contains('position: {L: 9, C: 5}'),
       );
-      expect(
-        setScreenParam(neu, 'a', 0, 'paragraphe', 'largeur', 20),
-        contains('{valeur: "x", L: 1, ligs: 2, cols: 20}'),
+      final paragraph = page(
+        '      - paragraphe: {valeur: "x", L: 1, ligs: 2}\n',
       );
-      // Retirer une clé : la bonne, quel que soit le nom donné.
-      final withCols = setScreenParam(neu, 'a', 0, 'paragraphe', 'cols', 20);
+      final withCols = setScreenParam(
+        paragraph,
+        'a',
+        0,
+        'paragraphe',
+        'cols',
+        20,
+      );
+      expect(withCols, contains('{valeur: "x", L: 1, ligs: 2, cols: 20}'));
       expect(
-        setScreenParam(withCols, 'a', 0, 'paragraphe', 'largeur', null),
+        setScreenParam(withCols, 'a', 0, 'paragraphe', 'cols', null),
         contains('{valeur: "x", L: 1, ligs: 2}'),
       );
     });
 
-    test('placer, déplacer : nouvelle écriture conservée', () {
+    test('placer, déplacer', () {
       final text = page('''
       - position: {L: 3, C: 5}
       - ecrit: "x"
@@ -101,26 +42,17 @@ void main() {
       expect(screenItemPlace(text, 'a', 2), (7, 8));
       final placed = placeScreenItem(text, 'a', 1, 12, 20);
       expect(placed.text, contains('position: {L: 12, C: 20}'));
-      expect(placed.text, isNot(contains('ligne')));
       final shifted = shiftScreenItem(text, 'a', 2, 1, 1);
       expect(shifted.text, contains('rectangle: {L: 8, C: 9, cols: 2'));
     });
 
-    test('un texte sans position : une position à la nouvelle écriture', () {
+    test('un texte sans position : une position est ajoutée', () {
       final r = placeScreenItem(page('      - ecrit: "x"\n'), 'a', 0, 4, 6);
       expect(r.text, contains('      - position: {L: 4, C: 6}\n'));
     });
 
-    test('extraire : les clés à l\'ancien ou au nouveau nom donnent les mêmes noms', () {
-      final old = extractableValues(
-        page(
-          '      - position: {ligne: 3, col: 5}\n      - couleur: {texte: rouge}\n',
-        ),
-        'a',
-        0,
-        1,
-      );
-      final neu = extractableValues(
+    test('extraire : les noms proposés sont ceux des clés', () {
+      final v = extractableValues(
         page(
           '      - position: {L: 3, C: 5}\n      - couleur: {encre: rouge}\n',
         ),
@@ -128,8 +60,7 @@ void main() {
         0,
         1,
       );
-      expect(old.map((e) => e.name), ['L', 'C', 'encre']);
-      expect(neu.map((e) => e.name), ['L', 'C', 'encre']);
+      expect(v.map((e) => e.name), ['L', 'C', 'encre']);
     });
   });
 
@@ -245,8 +176,13 @@ pages:
       await tester.pump(const Duration(milliseconds: 400));
     }
 
-    testWidgets('un bouton, en une seule étape annulable', (tester) async {
+    testWidgets('un ancien service est refusé, un bouton le réécrit', (
+      tester,
+    ) async {
       await open(tester, old);
+      // Le serveur ne comprend plus les anciens noms : l'erreur dit lequel, et le
+      // bouton est là.
+      expect(find.byKey(const Key('node-a')), findsNothing);
       expect(find.byKey(const Key('migrate-names')), findsOneWidget);
       expect(
         tester
@@ -254,18 +190,18 @@ pages:
             .tooltip,
         contains('5 clés à renommer'),
       );
+      expect(find.textContaining('clé inconnue : ligne'), findsWidgets);
+      expect(find.textContaining('(baguette)'), findsWidgets);
       await tester.tap(find.byKey(const Key('migrate-names')));
       await tester.pumpAndSettle();
       final text = codeText(tester);
-      expect(text, contains('position: {L: \$1, C: 2}'));
+      expect(text, contains(r'position: {L: $1, C: 2}'));
       expect(text, contains('position: {L: 3, C: 5}'));
       expect(text, contains('couleur: {encre: rouge}'));
-      expect(
-        find.text('5 clés renommées : l\'affichage ne change pas.'),
-        findsOneWidget,
-      );
-      // Plus rien à renommer : le bouton disparaît.
+      expect(find.text('5 clés renommées.'), findsOneWidget);
+      // Le service est maintenant valide, plus de bouton.
       expect(find.byKey(const Key('migrate-names')), findsNothing);
+      expect(find.textContaining('Service valide'), findsOneWidget);
       // Un seul « défaire » remet tout.
       await tester.tap(find.byKey(const Key('undo')));
       await tester.pumpAndSettle();
@@ -273,23 +209,21 @@ pages:
       expect(find.byKey(const Key('migrate-names')), findsOneWidget);
     });
 
-    testWidgets('pas de bouton : nouveaux noms, ou texte invalide', (
-      tester,
-    ) async {
-      await open(
-        tester,
-        old
-            .replaceAll('ligne', 'L')
-            .replaceAll('col:', 'C:')
-            .replaceAll('texte', 'encre'),
-      );
-      expect(find.byKey(const Key('migrate-names')), findsNothing);
-      await tester.enterText(
-        find.byKey(const Key('code')),
-        'debut: a\npages: 3\n',
-      );
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byKey(const Key('migrate-names')), findsNothing);
-    });
+    testWidgets(
+      'pas de bouton : nouveaux noms, ou texte qui n\'est pas du YAML',
+      (tester) async {
+        await open(
+          tester,
+          old
+              .replaceAll('ligne', 'L')
+              .replaceAll('col:', 'C:')
+              .replaceAll('texte', 'encre'),
+        );
+        expect(find.byKey(const Key('migrate-names')), findsNothing);
+        await tester.enterText(find.byKey(const Key('code')), 'debut: [a\n');
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byKey(const Key('migrate-names')), findsNothing);
+      },
+    );
   });
 }

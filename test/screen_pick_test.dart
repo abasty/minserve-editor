@@ -14,9 +14,9 @@ pages:
   a:
     ecran:
       - efface
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "Bonjour"
-      - position: {ligne: 10, col: 1}
+      - position: {L: 10, C: 1}
       - ecrit: "Fin"
 ''';
 
@@ -45,7 +45,7 @@ debut: a
 pages:
   a:
     ecran:
-      - position: {ligne: 5, col: 1}
+      - position: {L: 5, C: 1}
       - doublehauteur
       - ecrit: "AB"
 ''');
@@ -190,7 +190,7 @@ pages:
       );
       await tester.tapAt(cell(tester, 8, 12));
       await tester.pumpAndSettle();
-      expect(codeText(tester), contains('position: {ligne: 8, col: 12}'));
+      expect(codeText(tester), contains('position: {L: 8, C: 12}'));
       expect(codeText(tester), isNot(contains('ligne: 3, col: 5')));
       // Le texte est maintenant là, et le mode « placer » reste actif.
       expect(find.byKey(const Key('preview-hint')), findsOneWidget);
@@ -198,7 +198,7 @@ pages:
       // Un seul « défaire » le remet.
       await tester.tap(find.byKey(const Key('undo')));
       await tester.pumpAndSettle();
-      expect(codeText(tester), contains('position: {ligne: 3, col: 5}'));
+      expect(codeText(tester), contains('position: {L: 3, C: 5}'));
     });
 
     testWidgets('le pointeur montre la case visée', (tester) async {
@@ -300,13 +300,13 @@ pages:
       (tester) async {
         await openPage(tester);
         await dragCells(tester, 3, 7, 2, 3); // « Bonjour » : de (3,5) à (5,8)
-        expect(codeText(tester), contains('position: {ligne: 5, col: 8}'));
+        expect(codeText(tester), contains('position: {L: 5, C: 8}'));
         expect(codeText(tester), isNot(contains('ligne: 3, col: 5')));
         // Prendre l'élément le choisit.
         expect(selected(tester), 2);
         await tester.tap(find.byKey(const Key('undo')));
         await tester.pumpAndSettle();
-        expect(codeText(tester), contains('position: {ligne: 3, col: 5}'));
+        expect(codeText(tester), contains('position: {L: 3, C: 5}'));
       },
     );
 
@@ -341,7 +341,7 @@ pages:
 debut: a
 macros:
   trait:
-    - position: {ligne: 5, col: 2}
+    - position: {L: 5, C: 2}
     - ecrit: "ab"
 pages:
   a:
@@ -373,7 +373,7 @@ pages:
           '      - ecrit: "Bonjour"\n'
           '      - rectangle: {L: 14, C: 6, cols: 10, ligs: 4, '
           'fond: bleu}\n'
-          '      - position: {ligne: 10, col: 1}',
+          '      - position: {L: 10, C: 1}',
         ),
       );
       // Le rectangle est choisi (élément 3), le mode est fini.

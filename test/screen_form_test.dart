@@ -13,14 +13,14 @@ pages:
   a:
     ecran:
       - efface
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "Bonjour"
       - si:
           connecte: true
           alors:
             - ecrit: "oui"
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi]
     action:
       saisies:
@@ -52,8 +52,8 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 void main() {
   testWidgets('écran : la liste des instructions', (tester) async {
     await open(tester);
-    expect(find.byKey(const Key('screen-a-1-ligne')), findsOneWidget);
-    expect(find.byKey(const Key('screen-a-1-col')), findsOneWidget);
+    expect(find.byKey(const Key('screen-a-1-L')), findsOneWidget);
+    expect(find.byKey(const Key('screen-a-1-C')), findsOneWidget);
     expect(find.byKey(const Key('screen-a-2-ecrit')), findsOneWidget);
     // Le bloc si n'est pas modifiable ici.
     expect(find.byKey(const Key('screen-block-3')), findsOneWidget);
@@ -65,10 +65,10 @@ void main() {
     await tapKey(tester, 'screen-mode-1');
     final field = find.byKey(const Key('screen-a-1'));
     await tester.ensureVisible(field);
-    await tester.enterText(field, 'position: {ligne: 9, col: 2}');
+    await tester.enterText(field, 'position: {L: 9, C: 2}');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(codeText(tester), contains('- position: {ligne: 9, col: 2}'));
+    expect(codeText(tester), contains('- position: {L: 9, C: 2}'));
   });
 
   testWidgets('écran : une instruction refusée ne change rien', (tester) async {
@@ -79,7 +79,7 @@ void main() {
     await tester.enterText(field, 'inconnue: 3');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(codeText(tester), contains('- position: {ligne: 3, col: 5}'));
+    expect(codeText(tester), contains('- position: {L: 3, C: 5}'));
     expect(codeText(tester), isNot(contains('inconnue')));
   });
 
@@ -104,7 +104,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       codeText(tester),
-      contains('- efface\n      - couleur: {texte: blanc}\n      - position'),
+      contains('- efface\n      - couleur: {encre: blanc}\n      - position'),
     );
   });
 
@@ -129,12 +129,12 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    final field = find.byKey(const Key('screen-a-1-ligne'));
+    final field = find.byKey(const Key('screen-a-1-L'));
     await tester.ensureVisible(field);
     await tester.enterText(field, '9');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(codeText(tester), contains('{ligne: 9, col: 5}'));
+    expect(codeText(tester), contains('{L: 9, C: 5}'));
     Future<void> ctrl(LogicalKeyboardKey key) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(key);
@@ -150,10 +150,10 @@ void main() {
         .text;
 
     await ctrl(LogicalKeyboardKey.keyZ);
-    expect(codeText(tester), contains('{ligne: 3, col: 5}'));
+    expect(codeText(tester), contains('{L: 3, C: 5}'));
     expect(shown(), '3');
     await ctrl(LogicalKeyboardKey.keyY);
-    expect(codeText(tester), contains('{ligne: 9, col: 5}'));
+    expect(codeText(tester), contains('{L: 9, C: 5}'));
     expect(shown(), '9');
   });
 
@@ -167,14 +167,14 @@ void main() {
 
   testWidgets('écran : les champs d\'une instruction', (tester) async {
     await open(tester);
-    await type(tester, 'screen-a-1-col', '12');
-    expect(codeText(tester), contains('position: {ligne: 3, col: 12}'));
+    await type(tester, 'screen-a-1-C', '12');
+    expect(codeText(tester), contains('position: {L: 3, C: 12}'));
     // Un paramètre obligatoire ne se vide pas.
-    await type(tester, 'screen-a-1-col', '');
-    expect(codeText(tester), contains('position: {ligne: 3, col: 12}'));
+    await type(tester, 'screen-a-1-C', '');
+    expect(codeText(tester), contains('position: {L: 3, C: 12}'));
     // Une valeur refusée par le serveur est refusée.
-    await type(tester, 'screen-a-1-ligne', '99');
-    expect(codeText(tester), contains('position: {ligne: 3, col: 12}'));
+    await type(tester, 'screen-a-1-L', '99');
+    expect(codeText(tester), contains('position: {L: 3, C: 12}'));
     // Le texte d'un ecrit.
     await type(tester, 'screen-a-2-ecrit', 'Salut "toi"');
     expect(codeText(tester), contains(r'- ecrit: "Salut \"toi\""'));
@@ -185,7 +185,7 @@ void main() {
     await tapKey(tester, 'screen-add-1');
     await tester.tap(find.byKey(const Key('instruction-couleur')));
     await tester.pumpAndSettle();
-    expect(codeText(tester), contains('couleur: {texte: blanc}'));
+    expect(codeText(tester), contains('couleur: {encre: blanc}'));
     // Ajouter le fond, puis le retirer.
     final fond = find.byKey(const Key('screen-a-1-fond'));
     await tester.ensureVisible(fond);
@@ -193,12 +193,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('color-rouge')));
     await tester.pumpAndSettle();
-    expect(codeText(tester), contains('couleur: {texte: blanc, fond: rouge}'));
+    expect(codeText(tester), contains('couleur: {encre: blanc, fond: rouge}'));
     await tester.tap(find.byKey(const Key('screen-a-1-fond')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('color-none')));
     await tester.pumpAndSettle();
-    expect(codeText(tester), contains('couleur: {texte: blanc}'));
+    expect(codeText(tester), contains('couleur: {encre: blanc}'));
   });
 
   testWidgets('la page ouverte survit aux changements de mode', (tester) async {

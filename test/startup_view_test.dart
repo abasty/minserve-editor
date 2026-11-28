@@ -10,7 +10,7 @@ String _wide() {
   final b = StringBuffer('debut: p0\npages:\n');
   for (var i = 0; i < 12; i++) {
     b.write(
-      '  p$i:\n    ecran: [efface]\n    entree:\n      zonesaisie: {ligne: 24, col: 1, longueur: 1}\n'
+      '  p$i:\n    ecran: [efface]\n    entree:\n      zonesaisie: {L: 24, C: 1, cols: 1}\n'
       '      validation: [envoi]\n    action:\n      saisies:\n'
       '        - {choix: "1", touche: envoi, suivant: p${(i + 1) % 12}}\n',
     );

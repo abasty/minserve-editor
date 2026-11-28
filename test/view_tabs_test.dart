@@ -7,7 +7,7 @@ const _service = r'''
 debut: a
 macros:
   trait:
-    - position: {ligne: 1, col: 1}
+    - position: {L: 1, C: 1}
 pages:
   a:
     ecran:

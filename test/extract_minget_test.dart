@@ -11,8 +11,8 @@ pages:
     ecran:
       - efface
       # le titre
-      - position: {ligne: 3, col: 5}
-      - couleur: {texte: jaune}
+      - position: {L: 3, C: 5}
+      - couleur: {encre: jaune}
       - ecrit: "Menu"
       - repete: {caractere: "-", nombre: 10}
       - si:
@@ -21,7 +21,7 @@ pages:
             - ecrit: "oui"
       - ecrit: "fin"
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi]
     action:
       saisies:
@@ -47,9 +47,9 @@ void main() {
     expect(
       [for (final e in v) '${e.item}:${e.path.join('.')}=${e.value}'],
       [
-        '1:position.ligne=3',
-        '1:position.col=5',
-        '2:couleur.texte=jaune',
+        '1:position.L=3',
+        '1:position.C=5',
+        '2:couleur.encre=jaune',
         '3:ecrit=Menu',
         '4:repete.caractere=-',
         '4:repete.nombre=10',
@@ -99,8 +99,8 @@ void main() {
       ),
     );
     // Les valeurs non choisies restent dans le corps ; les autres deviennent $n.
-    expect(out, contains(r'- position: {ligne: $1, col: $2}'));
-    expect(out, contains('- couleur: {texte: jaune}'));
+    expect(out, contains(r'- position: {L: $1, C: $2}'));
+    expect(out, contains('- couleur: {encre: jaune}'));
     expect(out, contains(r'- ecrit: "$3"'));
     expect(out, contains('- repete: {caractere: "-", nombre: 10}'));
     // Le commentaire d'une instruction extraite est conservé hors de l'appel.

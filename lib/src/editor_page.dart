@@ -3,8 +3,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:minserve_core/minserve_core.dart'
-    show checkKeyMigration, migrateKeyNames;
+import 'package:minserve_core/minserve_core.dart' show migrateKeyNames;
 
 import 'asset_drop.dart';
 import 'assets.dart';
@@ -115,7 +114,7 @@ class _EditorPageState extends State<EditorPage> {
     _text.addListener(_edited);
     FocusManager.instance.addListener(_focusChanged);
     _useGraph(_diagnostics);
-    _oldKeyNames = _countOldKeyNames(_initialText, _diagnostics.isValid);
+    _oldKeyNames = _countOldKeyNames(_initialText);
     if (widget.guardClose) {
       // Le moteur du bureau transmet la fermeture de la fenêtre au cadre
       // d'application, qui la demande ici.
@@ -232,16 +231,15 @@ class _EditorPageState extends State<EditorPage> {
   void _setDiagnostics(String text) {
     _diagnostics = diagnose(text);
     _useGraph(_diagnostics);
-    _oldKeyNames = _countOldKeyNames(text, _diagnostics.isValid);
+    _oldKeyNames = _countOldKeyNames(text);
   }
 
   /// Le nombre de clés d'écran écrites à l'ancien nom (`ligne`, `col`...) dans le
-  /// texte, qu'on peut passer aux nouveaux (`L`, `C`...) ; 0 si le texte n'est pas
-  /// valide.
+  /// texte : le serveur ne les comprend plus, le texte est alors refusé ; 0 si
+  /// le texte n'est pas du YAML.
   int _oldKeyNames = 0;
 
-  static int _countOldKeyNames(String text, bool valid) {
-    if (!valid) return 0;
+  static int _countOldKeyNames(String text) {
     try {
       return migrateKeyNames(text).renamed;
     } on FormatException {
@@ -250,22 +248,20 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   /// Passe toutes les clés d'écran aux nouveaux noms, en une seule étape
-  /// d'historique. Le serveur accepte les deux écritures : rien ne change à
-  /// l'affichage, et c'est vérifié page par page avant d'écrire.
+  /// d'historique. Seuls les mots des clés changent : le reste du texte est
+  /// intact, et s'il reste des erreurs ailleurs, elles s'affichent comme
+  /// d'habitude.
   void _migrateNames() {
     var renamed = 0;
     final done = _applyEdit((text) {
       final m = migrateKeyNames(text);
-      final problem = checkKeyMigration(text, m.text);
-      if (problem != null) {
-        throw EditException('Migration refusée, rien n\'est changé : $problem');
-      }
       renamed = m.renamed;
       return m.text;
     });
     if (done && renamed > 0) {
       _tell(
-        '$renamed clé${renamed > 1 ? 's' : ''} renommée${renamed > 1 ? 's' : ''} : l\'affichage ne change pas.',
+        '$renamed clé${renamed > 1 ? 's' : ''} '
+        'renommée${renamed > 1 ? 's' : ''}.',
       );
     }
   }
@@ -934,8 +930,12 @@ class _EditorPageState extends State<EditorPage> {
           'départ : ${service.start}';
     }
     final line = _diagnostics.line;
-    return line == null
+    final message = line == null
         ? _diagnostics.message!
         : 'ligne $line : ${_diagnostics.message}';
+    // Des clés à l'ancien nom : le bouton de la barre du haut les réécrit.
+    return _oldKeyNames > 0
+        ? '$message — le bouton « nouveaux noms » (baguette) réécrit les clés'
+        : message;
   }
 }

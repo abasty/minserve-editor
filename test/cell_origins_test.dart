@@ -24,9 +24,9 @@ void main() {
   test('chaque case sait quel élément de la liste l\'a écrite', () {
     final s = parse('''
       - efface
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "Bonjour"
-      - position: {ligne: 10, col: 1}
+      - position: {L: 10, C: 1}
       - ecrit: "Fin"
 ''');
     final o = origins(s);
@@ -50,9 +50,9 @@ void main() {
   test('la dernière instruction qui change une case la possède', () {
     final o = origins(
       parse('''
-      - position: {ligne: 2, col: 1}
+      - position: {L: 2, C: 1}
       - ecrit: "AAAA"
-      - position: {ligne: 2, col: 3}
+      - position: {L: 2, C: 3}
       - ecrit: "bb"
 '''),
     );
@@ -67,15 +67,15 @@ void main() {
       '''
       - efface
       - macro: [trait, 5]
-      - position: {ligne: 9, col: 1}
+      - position: {L: 9, C: 1}
       - ecrit: "x"
 ''',
       macros: r'''
 macros:
   trait:
-    - position: {ligne: $1, col: 2}
+    - position: {L: $1, C: 2}
     - ecrit: "ab"
-    - position: {ligne: $1, col: 10}
+    - position: {L: $1, C: 10}
     - ecrit: "cd"
 ''',
     );
@@ -90,15 +90,15 @@ macros:
           nombre: 3
           variable: i
           ecran:
-            - position: {ligne: "\$(2 + \$i)", col: 1}
+            - position: {L: "\$(2 + \$i)", C: 1}
             - ecrit: "l"
       - si:
           connecte: true
           alors:
-            - position: {ligne: 20, col: 1}
+            - position: {L: 20, C: 1}
             - ecrit: "oui"
           sinon:
-            - position: {ligne: 21, col: 1}
+            - position: {L: 21, C: 1}
             - ecrit: "non"
 ''');
     final o = origins(s);
@@ -114,10 +114,10 @@ macros:
   test('les attributs comptent : changer la couleur d\'une case la prend', () {
     final o = origins(
       parse('''
-      - position: {ligne: 4, col: 1}
+      - position: {L: 4, C: 1}
       - ecrit: "abc"
-      - position: {ligne: 4, col: 1}
-      - couleur: {texte: rouge}
+      - position: {L: 4, C: 1}
+      - couleur: {encre: rouge}
       - ecrit: "abc"
 '''),
     );
@@ -147,18 +147,18 @@ macros:
     final s = parse(
       '''
       - efface
-      - couleur: {texte: rouge, fond: bleu}
-      - position: {ligne: 2, col: 2}
+      - couleur: {encre: rouge, fond: bleu}
+      - position: {L: 2, C: 2}
       - ecrit: " titre "
       - macro: [trait, 5]
-      - position: {ligne: 12, col: 3}
+      - position: {L: 12, C: 3}
       - doublehauteur
       - ecrit: "grand"
 ''',
       macros: r'''
 macros:
   trait:
-    - position: {ligne: $1, col: 1}
+    - position: {L: $1, C: 1}
     - repete: {caractere: "-", nombre: 40}
 ''',
     );

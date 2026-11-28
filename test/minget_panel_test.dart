@@ -16,10 +16,10 @@ macros:
       - {nom: texte, type: texte, defaut: "salut"}
       - {nom: gras, type: booleen, defaut: false}
     ecran:
-      - position: {ligne: $1, col: 1}
+      - position: {L: $1, C: 1}
       - ecrit: $2
   vieille:
-    - position: {ligne: $1, col: $2}
+    - position: {L: $1, C: $2}
     - ecrit: "x"
   fixe:
     parametres:
@@ -56,12 +56,12 @@ void main() {
 debut: a
 macros:
   option:
-    - position: {ligne: $1, col: $2}
+    - position: {L: $1, C: $2}
     - ecrit: "$3"
     - ecrit: "{$4"
     - repete: {caractere: " ", nombre: "$(max(0, 29 - longueur($4)))"}
     - repete: {caractere: "-", nombre: "$($5 + 1)"}
-    - couleur: {texte: $6}
+    - couleur: {encre: $6}
 pages:
   a:
     ecran: [efface]
@@ -248,7 +248,7 @@ pages:
 debut: a
 macros:
   trait:
-    - position: {ligne: 1, col: 1}
+    - position: {L: 1, C: 1}
   double:
     - macro: [trait]
 pages:

@@ -15,7 +15,7 @@ pages:
   accueil:
     ecran: [efface]   # écran vide
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi, sommaire]
     action:
       saisies:
@@ -26,7 +26,7 @@ pages:
   liste:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi, retour]
     action:
       saisies:
@@ -37,7 +37,7 @@ pages:
   aide:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [retour]
     action:
       saisies:
@@ -261,11 +261,11 @@ void main() {
       'accueil',
       'entree',
       'zonesaisie',
-      'longueur',
+      'cols',
     ], 2);
     final (removed, added) = changes(base, out);
     expect(removed.length, 1);
-    expect(added.single, contains('longueur: 2'));
+    expect(added.single, contains('cols: 2'));
     expect(parse(out).pages['accueil']!.input, isA<FieldInput>());
   });
 
