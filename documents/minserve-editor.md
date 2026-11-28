@@ -506,8 +506,11 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        `position` annule les attributs). L'instruction reste choisie (elle est décalée d'un cran si une
        `position` a été ajoutée), le mode reste actif pour affiner ; il s'arrête quand on choisit une autre
        instruction ou un autre onglet. Chaque clic est un « défaire ». Limites : une instruction en double
-       hauteur se place par sa ligne du bas (celle de la `position`) ; les appels de macro ne se placent pas
-       encore (leurs paramètres de position varient).
+       hauteur se place par sa ligne du bas (celle de la `position`) ; un appel de macro se place
+       (clic ou glisser) par ses paramètres entiers `L` et `C` (convention du manuel §3.9), si la macro est en
+       forme étendue ; sans `C`, seule la ligne bouge ; sans `L`, ou avec un argument en expression
+       (`"$(...)"`) pour un déplacement, l'appel n'est pas placeable. Les valeurs sont ramenées aux `min`/`max`
+       du paramètre, et le serveur peut refuser une place qui sortirait de l'écran.
      - **Noms des clés d'écran (fait ; voir `documents/HARMONISATION-NOMS.md` de Minserve)** : les clés des
        instructions s'appellent `L`, `C`, `dL`, `dC`, `cols`, `ligs`, `encre` et `fond` ; le serveur n'accepte plus
        `ligne`, `col`, `largeur`, `hauteur`, `longueur`, `texte` (de `couleur`) ni `couleur` (d'un rectangle, d'un

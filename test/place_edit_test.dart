@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:minserve_core/minserve_core.dart';
 import 'package:minserve_editor/src/graph/service_edit.dart';
 
 String page(String ecran) => 'debut: a\npages:\n  a:\n    ecran:\n$ecran';
 
 void main() {
+  macroTests();
   test('quelles instructions se placent', () {
     for (final n in [
       'position',
@@ -234,5 +236,124 @@ void main() {
         throwsA(isA<EditException>()),
       );
     });
+  });
+}
+
+/// Placer ou déplacer un appel de macro : par ses paramètres `L` et `C`.
+void macroTests() {
+  const macros = r'''
+debut: a
+macros:
+  cadre:
+    parametres:
+      - {nom: L, type: entier, defaut: 2, min: 1, max: 20}
+      - {nom: C, type: entier, defaut: 3, min: 2, max: 37}
+      - {nom: ligs, type: entier, defaut: 4, min: 1, max: 10}
+      - {nom: cols, type: entier, defaut: 2, min: 1, max: 30}
+    ecran:
+      - rectangle: {L: $1, C: $2, cols: $4, ligs: $3, fond: bleu}
+  titre:
+    parametres:
+      - {nom: L, type: entier, defaut: 4, min: 1, max: 23}
+      - {nom: texte, type: texte, defaut: "Titre"}
+    ecran:
+      - position: {L: $1, C: 1}
+      - ecrit: "$2"
+  fixe:
+    parametres:
+      - {nom: ligs, type: entier, defaut: 1}
+    ecran:
+      - position: {L: 1, C: 1}
+  vieille:
+    - position: {L: $1, C: 1}
+pages:
+  a:
+    ecran:
+''';
+  String withCalls(String calls) => '$macros$calls';
+
+  Service service(String text) => Service.parseString(text);
+
+  test('quelles macros se placent : celles qui ont un paramètre L entier', () {
+    final s = service(withCalls('      - macro: [cadre]\n'));
+    expect(canPlaceMacroCall(s.macros['cadre']), true);
+    expect(canPlaceMacroCall(s.macros['titre']), true);
+    expect(canPlaceMacroCall(s.macros['fixe']), false);
+    // Une macro en liste d'instructions n'a pas de paramètres nommés.
+    expect(canPlaceMacroCall(s.macros['vieille']), false);
+    expect(canPlaceMacroCall(null), false);
+    expect(macroCallName('macro: [cadre, 1, 2]'), 'cadre');
+    expect(macroCallName('efface'), isNull);
+  });
+
+  test('placer : L et C, les derniers arguments par défaut sont omis', () {
+    final text = withCalls('      - macro: [cadre, 5, 6, 2, 3]\n');
+    final r = placeScreenItem(text, 'a', 0, 12, 20);
+    expect(r.index, 0);
+    expect(r.text, contains('      - macro: [cadre, 12, 20, 2, 3]'));
+    // Un appel sans argument : les défauts complètent, puis sont omis.
+    final plain = withCalls('      - macro: [cadre]\n');
+    expect(
+      placeScreenItem(plain, 'a', 0, 9, 8).text,
+      contains('      - macro: [cadre, 9, 8]'),
+    );
+  });
+
+  test('placer : ramené dans les bornes des paramètres', () {
+    final text = withCalls('      - macro: [cadre]\n');
+    // C va de 2 à 37, L de 1 à 20.
+    expect(
+      placeScreenItem(text, 'a', 0, 24, 40).text,
+      contains('macro: [cadre, 20, 37]'),
+    );
+    expect(
+      placeScreenItem(text, 'a', 0, 0, 1).text,
+      contains('macro: [cadre, 1, 2]'),
+    );
+  });
+
+  test('une macro qui n\'a que L : la colonne est laissée', () {
+    final text = withCalls('      - macro: [titre, 4, "Menu"]\n');
+    final r = placeScreenItem(text, 'a', 0, 10, 30);
+    expect(r.text, contains('macro: [titre, 10, "Menu"]'));
+    final shifted = shiftScreenItem(text, 'a', 0, 3, 7);
+    expect(shifted.text, contains('macro: [titre, 7, "Menu"]'));
+  });
+
+  test('déplacer : la place de l\'appel plus l\'écart', () {
+    final text = withCalls('      - macro: [cadre, 5, 6, 2, 3]\n');
+    final r = shiftScreenItem(text, 'a', 0, 3, -2);
+    expect(r.text, contains('macro: [cadre, 8, 4, 2, 3]'));
+    // Au-delà des bornes de la macro : ramené au bord.
+    final far = shiftScreenItem(text, 'a', 0, 100, 100);
+    expect(far.text, contains('macro: [cadre, 20, 37, 2, 3]'));
+  });
+
+  test('une macro sans L : refusée, texte inchangé', () {
+    final text = withCalls(
+      '      - macro: [fixe]\n      - macro: [vieille, 3]\n',
+    );
+    for (final i in [0, 1]) {
+      expect(
+        () => placeScreenItem(text, 'a', i, 5, 5),
+        throwsA(isA<EditException>()),
+      );
+      expect(
+        () => shiftScreenItem(text, 'a', i, 1, 1),
+        throwsA(isA<EditException>()),
+      );
+    }
+  });
+
+  test('un argument en expression : on peut le placer, pas le déplacer', () {
+    final text = withCalls('      - macro: [cadre, "\$(2 + 3)", 6]\n');
+    expect(
+      placeScreenItem(text, 'a', 0, 9, 9).text,
+      contains('macro: [cadre, 9, 9]'),
+    );
+    expect(
+      () => shiftScreenItem(text, 'a', 0, 1, 1),
+      throwsA(isA<EditException>()),
+    );
   });
 }

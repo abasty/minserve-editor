@@ -14,6 +14,8 @@ import 'package:minserve_core/minserve_core.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/yaml_edit.dart';
 
+import 'macro_call.dart' show macroCallText;
+
 /// Une modification refusée, avec la raison en français.
 class EditException implements Exception {
   EditException(this.message);
@@ -1576,6 +1578,96 @@ const _attributeOnly = {
 /// Vrai si l'instruction [name] se place sur une case de l'écran.
 bool canPlaceScreenItem(String name) => _placeable.contains(name);
 
+/// Les numéros des paramètres `L` (ligne) et `C` (colonne) d'une macro écrite en
+/// forme étendue, quand ce sont des entiers : par convention (voir les macros de
+/// la bibliothèque), ce sont eux qui placent ce qu'elle dessine. `null` pour
+/// celui qu'elle n'a pas.
+({int? row, int? col}) macroPlaceParams(MacroDefinition? macro) {
+  if (macro == null || !macro.extended) return (row: null, col: null);
+  int? find(String name) {
+    for (var i = 0; i < macro.parameters.length; i++) {
+      final p = macro.parameters[i];
+      if (p.name == name && p.type == MacroType.entier) return i;
+    }
+    return null;
+  }
+
+  return (row: find('L'), col: find('C'));
+}
+
+/// Vrai si l'appel de [macro] se place sur l'écran : elle a un paramètre `L`
+/// (entier). Elle n'a pas forcément de `C` (un titre centré ne se déplace que
+/// verticalement).
+bool canPlaceMacroCall(MacroDefinition? macro) =>
+    macroPlaceParams(macro).row != null;
+
+/// Le nom de la macro appelée par l'instruction écrite [itemText]
+/// (`macro: [nom, ...]`), ou `null` si ce n'en est pas un appel.
+String? macroCallName(String itemText) => _macroCallOf(itemText)?.name;
+
+({String name, List<Object?> args})? _macroCallOf(String itemText) {
+  try {
+    final value = loadYaml(itemText);
+    if (value is! YamlMap || value.length != 1) return null;
+    final call = value['macro'];
+    if (call is! YamlList || call.isEmpty || call.first is! String) return null;
+    return (
+      name: call.first as String,
+      args: [for (final a in call.skip(1)) _plain(a)],
+    );
+  } on YamlException {
+    return null;
+  }
+}
+
+/// Réécrit l'appel de macro [index] avec le paramètre `L` à [row] et, s'il en a
+/// un, le paramètre `C` à [col] ; [row] et [col] sont ramenés dans les bornes des
+/// paramètres. `null` pour laisser un des deux tel quel.
+String _setMacroPlace(
+  String text,
+  String page,
+  int index, {
+  int? row,
+  int? col,
+  int dRow = 0,
+  int dCol = 0,
+}) {
+  final item = screenItems(text, page)[index];
+  final call = _macroCallOf(item.text);
+  if (call == null) throw EditException('Ce n\'est pas un appel de macro.');
+  final macro = Service.parseString(text).macros[call.name];
+  final place = macroPlaceParams(macro);
+  if (macro == null || place.row == null) {
+    throw EditException(
+      'La macro « ${call.name} » ne se place pas : elle n\'a pas de paramètre L '
+      '(entier).',
+    );
+  }
+  // Les arguments : ceux de l'appel, complétés par les valeurs par défaut.
+  final args = <Object?>[
+    for (var i = 0; i < macro.parameters.length; i++)
+      i < call.args.length ? call.args[i] : macro.parameters[i].defaultValue,
+  ];
+  int clamp(int value, MacroParameter p) =>
+      value.clamp(p.min ?? 0, p.max ?? 1000000);
+  void put(int? at, int? absolute, int delta) {
+    if (at == null) return;
+    final p = macro.parameters[at];
+    final current = args[at];
+    if (absolute == null && current is! int) {
+      throw EditException(
+        '« ${p.name} » n\'est pas écrit en nombre dans cet appel : modifiez-le '
+        'dans le texte.',
+      );
+    }
+    args[at] = clamp(absolute ?? (current as int) + delta, p);
+  }
+
+  put(place.row, row, dRow);
+  put(place.col, col, dCol);
+  return replaceScreenItem(text, page, index, macroCallText(macro, args));
+}
+
 /// Où est la `position` qui place l'instruction [index] : `(début, position)`.
 /// [début] est la place du début de la suite d'attributs qui la précède (où
 /// ajouter une `position` s'il n'y en a pas) ; [position] est le numéro de la
@@ -1639,6 +1731,12 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
     throw EditException('Cette instruction n\'existe pas.');
   }
   final name = items[index].name;
+  if (name == 'macro') {
+    return (
+      text: _setMacroPlace(text, page, index, row: row, col: col),
+      index: index,
+    );
+  }
   if (!_placeable.contains(name)) {
     throw EditException(
       'L\'instruction « $name » ne se place pas sur l\'écran : choisissez un '
@@ -1679,6 +1777,14 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
   int dCol, {
   (int, int)? fallback,
 }) {
+  _requireValid(text);
+  final items = screenItems(text, page);
+  if (index >= 0 && index < items.length && items[index].name == 'macro') {
+    return (
+      text: _setMacroPlace(text, page, index, dRow: dRow, dCol: dCol),
+      index: index,
+    );
+  }
   final current = screenItemPlace(text, page, index) ?? fallback;
   if (current == null) {
     throw EditException(

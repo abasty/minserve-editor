@@ -623,9 +623,9 @@ class _GraphPanelState extends State<GraphPanel> {
     final at = _instrIn(name);
     final placing = _canPlace(name);
     final drawing = _canDraw(name);
-    final names = text == null
-        ? const <String>[]
-        : [for (final i in screenItems(text, name)) i.name];
+    final movable = text == null
+        ? const <bool>[]
+        : [for (final i in screenItems(text, name)) _itemPlaceable(i)];
     var shown = service;
     String? caption;
     String? notice;
@@ -663,9 +663,9 @@ class _GraphPanelState extends State<GraphPanel> {
       onPlace: (row, col) => _placeAt(name, row, col),
       drawing: drawing,
       onDraw: (r1, c1, r2, c2) => _drawRect(name, r1, c1, r2, c2),
-      // Glisser un texte, une position, un rectangle... le déplace.
-      canMove: (item) =>
-          item >= 0 && item < names.length && canPlaceScreenItem(names[item]),
+      // Glisser un texte, une position, un rectangle, un appel de macro à
+      // paramètres L et C... le déplace.
+      canMove: (item) => item >= 0 && item < movable.length && movable[item],
       onMove: (item, dRow, dCol, anchor) =>
           _moveItem(name, item, dRow, dCol, anchor),
       hint: placing
@@ -688,11 +688,22 @@ class _GraphPanelState extends State<GraphPanel> {
     return at >= 0 && at < items.length ? items[at].name : null;
   }
 
+  /// L'instruction [item] se place-t-elle sur l'écran ? Une instruction d'écran
+  /// qui a une place (`position`, texte...) ou un appel de macro dont la macro a un
+  /// paramètre `L`.
+  bool _itemPlaceable(ScreenItem item) => item.name == 'macro'
+      ? canPlaceMacroCall(
+          widget.service?.macros[macroCallName(item.text) ?? ''],
+        )
+      : canPlaceScreenItem(item.name);
+
   /// L'instruction choisie de [page] peut-elle se placer sur l'écran ?
   bool _placeable(String page) {
-    if (_tab != _PageTab.screen || widget.editing == null) return false;
-    final name = _instrName(page, _instrIn(page));
-    return name != null && canPlaceScreenItem(name);
+    final text = widget.editing?.text();
+    final at = _instrIn(page);
+    if (_tab != _PageTab.screen || text == null || at == null) return false;
+    final items = screenItems(text, page);
+    return at >= 0 && at < items.length && _itemPlaceable(items[at]);
   }
 
   /// L'instruction choisie peut-elle se placer sur l'écran (et le mode « placer »
@@ -866,7 +877,7 @@ class _GraphPanelState extends State<GraphPanel> {
             tooltip: _placeable(name)
                 ? 'Placer l\'instruction choisie : cliquez sur la case voulue'
                 : 'Placer une instruction sur l\'écran (choisissez d\'abord un '
-                      'texte, une position, un rectangle...)',
+                      'texte, une position, un rectangle, une macro à paramètre L...)',
             isSelected: _placing,
             icon: const Icon(Icons.ads_click),
             selectedIcon: const Icon(Icons.ads_click, fill: 1),
