@@ -13,6 +13,26 @@ class AssetException implements Exception {
   String toString() => message;
 }
 
+/// Le fichier qu'on veut ajouter existe déjà dans les assets.
+class AssetExistsException extends AssetException {
+  const AssetExistsException(super.message);
+}
+
+/// Pourquoi [name] ne peut pas être le nom d'un fichier ajouté aux assets, ou
+/// `null`. Un fichier ajouté va à la racine du dossier : un nom, jamais un chemin.
+String? assetNameError(String name) {
+  if (name.trim().isEmpty) return 'le nom du fichier est vide';
+  if (name == '.' ||
+      name == '..' ||
+      name.contains('/') ||
+      name.contains('\\')) {
+    return 'un nom de fichier est attendu, pas un chemin : $name';
+  }
+  if (name.startsWith('.')) return 'un fichier caché n\'est pas ajouté : $name';
+  if (name.contains('\x00')) return 'nom de fichier invalide';
+  return null;
+}
+
 /// Taille maximale d'un fichier de `assets` : la même que dans le serveur.
 const maxAssetSize = 256 * 1024;
 
@@ -29,6 +49,11 @@ abstract interface class AssetSource {
   /// Les chemins de tous les fichiers du dossier (sous-dossiers compris, avec
   /// des `/`), triés.
   List<String> list();
+
+  /// Ajoute le fichier [name] (à la racine du dossier). Lève
+  /// [AssetExistsException] s'il existe déjà et que [overwrite] est faux, et
+  /// [AssetException] si le nom ou la taille ne conviennent pas.
+  void write(String name, Uint8List bytes, {bool overwrite = false});
 }
 
 /// Des assets en mémoire (les essais ; plus tard des fichiers choisis dans le
@@ -43,6 +68,21 @@ class MapAssets implements AssetSource {
 
   @override
   List<String> list() => files.keys.toList()..sort();
+
+  @override
+  void write(String name, Uint8List bytes, {bool overwrite = false}) {
+    final error = assetNameError(name);
+    if (error != null) throw AssetException(error);
+    if (bytes.length > maxAssetSize) {
+      throw AssetException(
+        'fichier trop gros (> $maxAssetSize octets) : $name',
+      );
+    }
+    if (files.containsKey(name) && !overwrite) {
+      throw AssetExistsException('« $name » existe déjà dans les assets');
+    }
+    files[name] = bytes;
+  }
 
   @override
   Uint8List read(String path) {

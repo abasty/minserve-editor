@@ -214,6 +214,39 @@ class DirectoryAssets implements AssetSource {
     return found..sort();
   }
 
+  @override
+  void write(String name, Uint8List bytes, {bool overwrite = false}) {
+    final error = assetNameError(name);
+    if (error != null) throw AssetException(error);
+    if (bytes.length > maxAssetSize) {
+      throw AssetException(
+        'fichier trop gros (> $maxAssetSize octets) : $name',
+      );
+    }
+    try {
+      directory.createSync(recursive: true);
+      final target = File('${directory.path}/$name');
+      if (!overwrite &&
+          FileSystemEntity.typeSync(target.path, followLinks: false) !=
+              FileSystemEntityType.notFound) {
+        throw AssetExistsException('« $name » existe déjà dans les assets');
+      }
+      // Un fichier voisin, puis un renommage : jamais un fichier à moitié écrit.
+      final temp = File('${directory.path}/.$name.minserve-editor.tmp')
+        ..writeAsBytesSync(bytes, flush: true);
+      try {
+        temp.renameSync(target.path);
+      } on FileSystemException {
+        temp.deleteSync();
+        rethrow;
+      }
+    } on FileSystemException catch (e) {
+      throw AssetException(
+        'écriture impossible : ${e.osError?.message ?? e.message} ($name)',
+      );
+    }
+  }
+
   /// Le vrai fichier de [path], après les contrôles du serveur (hors lecture).
   File _resolve(String path) {
     final String root;

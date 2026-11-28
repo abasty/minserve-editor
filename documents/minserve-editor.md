@@ -646,8 +646,15 @@ Classées de la plus utile à la plus lourde ; aucune n'est décidée.
      choisit un autre dossier que `assets/` à côté du service (la configuration du serveur peut le placer
      ailleurs), « Par défaut » y revient ; le choix est mémorisé par service (chemin du `service.yaml`).
      `AssetsSetup` (dans `AssetsScope`) porte ces deux actions.
-   - **D2c, à faire** : glisser-déposer d'un fichier dans l'éditeur (copie dans `assets/`, sans écraser sans
-     confirmation).
+   - **D2c, glisser-déposer (faite)** : sur le bureau, déposer un ou plusieurs fichiers sur la fenêtre les
+     copie dans les assets du service (`AssetDropZone`, paquet `desktop_drop`, qui montre « Déposez les
+     fichiers… » pendant qu'on les tient au-dessus). `AssetSource.write(nom, octets, {overwrite})` : un nom de
+     fichier à la racine du dossier (jamais un chemin, ni un fichier caché), 256 Ko au plus, écriture par
+     fichier voisin puis renommage, dossier `assets` créé s'il manque. Un fichier qui existe déjà n'est
+     remplacé qu'après confirmation ; un dossier déposé, un fichier trop gros ou un service pas encore
+     enregistré donnent un message. Les aperçus relisent les assets : un `affiche` qui manquait s'affiche.
+     **Non essayé à la main** : le dépôt réel (GTK) n'a été vérifié que par la compilation et en appelant le
+     gestionnaire directement. Pas de dépôt dans le navigateur (pas de dossier assets).
 4. **D3, choix parmi §11.3**, selon l'envie.
 
 Les étapes D se glissent entre les étapes 8 et 9 du §8 selon l'envie ; D1 et D2 n'ont aucune dépendance avec les

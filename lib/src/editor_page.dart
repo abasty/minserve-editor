@@ -4,10 +4,12 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'asset_drop.dart';
 import 'assets.dart';
 import 'code_editor.dart';
 import 'diagnostics.dart';
 import 'file_access.dart';
+import 'graph/graph_dialogs.dart' show confirmDialog;
 import 'graph/graph_panel.dart';
 import 'history.dart';
 import 'settings.dart';
@@ -423,6 +425,62 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
+  /// Des fichiers déposés sur la fenêtre : on les copie dans les assets du
+  /// service (leur dossier, à côté du service ou celui qu'on a choisi). Un
+  /// fichier qui existe déjà n'est remplacé qu'après confirmation.
+  Future<void> _addAssets(List<DroppedFile> files) async {
+    final source = _assetSource;
+    if (source == null) {
+      _tell(
+        'Enregistrez d\'abord le service : ses assets sont dans un dossier '
+        'à côté de lui.',
+      );
+      return;
+    }
+    final added = <String>[];
+    final problems = <String>[];
+    for (final file in files) {
+      if (file.isDirectory) {
+        problems.add('« ${file.name} » est un dossier');
+        continue;
+      }
+      try {
+        final bytes = await file.read();
+        try {
+          source.write(file.name, bytes);
+        } on AssetExistsException {
+          if (!mounted) return;
+          final replace = await confirmDialog(
+            context,
+            title: 'Remplacer « ${file.name} » ?',
+            body:
+                'Ce fichier existe déjà dans les assets (${source.label}). '
+                'Le remplacer change aussi les pages qui l\'affichent.',
+            action: 'Remplacer',
+          );
+          if (!replace) continue;
+          source.write(file.name, bytes, overwrite: true);
+        }
+        added.add(file.name);
+      } on AssetException catch (e) {
+        problems.add(e.message);
+      } on Object catch (e) {
+        problems.add('lecture impossible : ${file.name} ($e)');
+      }
+    }
+    if (!mounted) return;
+    // Les aperçus relisent les assets : un `affiche` qui manquait s'affiche.
+    setState(() {});
+    final parts = [
+      if (added.isNotEmpty)
+        added.length == 1
+            ? '« ${added.single} » ajouté aux assets'
+            : '${added.length} fichiers ajoutés aux assets',
+      ...problems,
+    ];
+    if (parts.isNotEmpty) _tell(parts.join(' — '));
+  }
+
   Future<void> _openRecent(String path) async {
     if (!await _confirmDiscard()) return;
     try {
@@ -512,251 +570,256 @@ class _EditorPageState extends State<EditorPage> {
       child: AssetsScope(
         source: _assetSource,
         setup: _assetsSetup,
-        child: CallbackShortcuts(
-          // Notre historique remplace celui du champ de texte, qui ne voit pas les
-          // modifications du graphe.
-          bindings: {
-            for (final m in [
-              (control: true, meta: false),
-              (control: false, meta: true),
-            ]) ...{
-              SingleActivator(
-                LogicalKeyboardKey.keyZ,
-                control: m.control,
-                meta: m.meta,
-              ): _undoEdit,
-              SingleActivator(
-                LogicalKeyboardKey.keyY,
-                control: m.control,
-                meta: m.meta,
-              ): _redoEdit,
-              SingleActivator(
-                LogicalKeyboardKey.keyZ,
-                control: m.control,
-                meta: m.meta,
-                shift: true,
-              ): _redoEdit,
-              SingleActivator(
-                LogicalKeyboardKey.keyS,
-                control: m.control,
-                meta: m.meta,
-              ): _save,
-              SingleActivator(
-                LogicalKeyboardKey.keyS,
-                control: m.control,
-                meta: m.meta,
-                shift: true,
-              ): () =>
-                  _save(saveAs: true),
+        child: AssetDropZone(
+          enabled: widget.files.savesInPlace,
+          onFiles: _addAssets,
+          child: CallbackShortcuts(
+            // Notre historique remplace celui du champ de texte, qui ne voit pas les
+            // modifications du graphe.
+            bindings: {
+              for (final m in [
+                (control: true, meta: false),
+                (control: false, meta: true),
+              ]) ...{
+                SingleActivator(
+                  LogicalKeyboardKey.keyZ,
+                  control: m.control,
+                  meta: m.meta,
+                ): _undoEdit,
+                SingleActivator(
+                  LogicalKeyboardKey.keyY,
+                  control: m.control,
+                  meta: m.meta,
+                ): _redoEdit,
+                SingleActivator(
+                  LogicalKeyboardKey.keyZ,
+                  control: m.control,
+                  meta: m.meta,
+                  shift: true,
+                ): _redoEdit,
+                SingleActivator(
+                  LogicalKeyboardKey.keyS,
+                  control: m.control,
+                  meta: m.meta,
+                ): _save,
+                SingleActivator(
+                  LogicalKeyboardKey.keyS,
+                  control: m.control,
+                  meta: m.meta,
+                  shift: true,
+                ): () =>
+                    _save(saveAs: true),
+              },
             },
-          },
-          child: Focus(
-            focusNode: _pageFocus,
-            autofocus: true,
-            // Un clic hors d'un champ de texte rend le focus à la page.
-            child: Listener(
-              onPointerDown: (_) =>
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    final focus = FocusManager.instance.primaryFocus;
-                    if (mounted && (focus == null || focus is FocusScopeNode)) {
-                      _pageFocus.requestFocus();
-                    }
-                  }),
-              child: Scaffold(
-                appBar: AppBar(
-                  title: Text('Minserve Editor  v$appVersion'),
-                  actions: [
-                    Center(
-                      child: Text(
-                        _dirty ? '$_name •' : _name,
-                        key: const Key('file-name'),
+            child: Focus(
+              focusNode: _pageFocus,
+              autofocus: true,
+              // Un clic hors d'un champ de texte rend le focus à la page.
+              child: Listener(
+                onPointerDown: (_) =>
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      final focus = FocusManager.instance.primaryFocus;
+                      if (mounted &&
+                          (focus == null || focus is FocusScopeNode)) {
+                        _pageFocus.requestFocus();
+                      }
+                    }),
+                child: Scaffold(
+                  appBar: AppBar(
+                    title: Text('Minserve Editor  v$appVersion'),
+                    actions: [
+                      Center(
+                        child: Text(
+                          _dirty ? '$_name •' : _name,
+                          key: const Key('file-name'),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    SegmentedButton<ViewMode>(
-                      key: const Key('view-mode'),
-                      showSelectedIcon: false,
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      segments: const [
-                        ButtonSegment(
-                          value: ViewMode.text,
-                          icon: Icon(Icons.code),
-                          tooltip: 'Texte',
+                      const SizedBox(width: 8),
+                      SegmentedButton<ViewMode>(
+                        key: const Key('view-mode'),
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
                         ),
-                        ButtonSegment(
-                          value: ViewMode.both,
-                          icon: Icon(Icons.vertical_split),
-                          tooltip: 'Texte et graphe',
-                        ),
-                        ButtonSegment(
-                          value: ViewMode.graph,
-                          icon: Icon(Icons.account_tree_outlined),
-                          tooltip: 'Graphe',
-                        ),
-                      ],
-                      selected: {_mode},
-                      onSelectionChanged: (m) =>
-                          setState(() => _mode = m.single),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      key: const Key('undo'),
-                      tooltip: 'Défaire (Ctrl+Z)',
-                      icon: const Icon(Icons.undo),
-                      onPressed: _history.canUndo ? _undoEdit : null,
-                    ),
-                    IconButton(
-                      key: const Key('redo'),
-                      tooltip: 'Refaire (Ctrl+Y)',
-                      icon: const Icon(Icons.redo),
-                      onPressed: _history.canRedo ? _redoEdit : null,
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Nouveau',
-                      icon: const Icon(Icons.note_add_outlined),
-                      onPressed: _new,
-                    ),
-                    IconButton(
-                      tooltip: 'Ouvrir',
-                      icon: const Icon(Icons.folder_open),
-                      onPressed: _open,
-                    ),
-                    if (widget.files.savesInPlace &&
-                        _settings.recent.isNotEmpty)
-                      PopupMenuButton<String>(
-                        key: const Key('recent'),
-                        tooltip: 'Fichiers récents',
-                        icon: const Icon(Icons.history),
-                        onSelected: (path) => path.isEmpty
-                            ? setState(_settings.clearRecent)
-                            : _openRecent(path),
-                        itemBuilder: (context) => [
-                          for (final path in _settings.recent)
-                            PopupMenuItem(
-                              key: Key('recent-$path'),
-                              value: path,
-                              child: Text(
-                                path,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          const PopupMenuDivider(),
-                          const PopupMenuItem(
-                            key: Key('recent-clear'),
-                            value: '',
-                            child: Text('Vider la liste'),
+                        segments: const [
+                          ButtonSegment(
+                            value: ViewMode.text,
+                            icon: Icon(Icons.code),
+                            tooltip: 'Texte',
+                          ),
+                          ButtonSegment(
+                            value: ViewMode.both,
+                            icon: Icon(Icons.vertical_split),
+                            tooltip: 'Texte et graphe',
+                          ),
+                          ButtonSegment(
+                            value: ViewMode.graph,
+                            icon: Icon(Icons.account_tree_outlined),
+                            tooltip: 'Graphe',
                           ),
                         ],
+                        selected: {_mode},
+                        onSelectionChanged: (m) =>
+                            setState(() => _mode = m.single),
                       ),
-                    IconButton(
-                      tooltip: 'Enregistrer',
-                      icon: const Icon(Icons.save_alt),
-                      onPressed: _save,
-                    ),
-                    if (widget.files.savesInPlace)
+                      const SizedBox(width: 8),
                       IconButton(
-                        key: const Key('save-as'),
-                        tooltip: 'Enregistrer sous…',
-                        icon: const Icon(Icons.save_as),
-                        onPressed: () => _save(saveAs: true),
+                        key: const Key('undo'),
+                        tooltip: 'Défaire (Ctrl+Z)',
+                        icon: const Icon(Icons.undo),
+                        onPressed: _history.canUndo ? _undoEdit : null,
                       ),
-                    const SizedBox(width: 8),
-                  ],
-                ),
-                body: LayoutBuilder(
-                  builder: (context, box) {
-                    final wide = box.maxWidth >= _splitWidth;
-                    final shown = _mode == ViewMode.both && !wide
-                        ? ViewMode.text
-                        : _mode;
-                    final graph = _graph;
-                    // Les deux volets restent dans l'arbre (le texte garde son défilement,
-                    // le graphe sa sélection) : celui qu'on ne montre pas a une largeur
-                    // nulle.
-                    final textWidth = switch (shown) {
-                      ViewMode.text => box.maxWidth,
-                      ViewMode.graph => 0.0,
-                      ViewMode.both => _textWidthIn(box.maxWidth),
-                    };
-                    final graphWidth = switch (shown) {
-                      ViewMode.text => 0.0,
-                      ViewMode.graph => box.maxWidth,
-                      ViewMode.both =>
-                        box.maxWidth -
-                            _textWidthIn(box.maxWidth) -
-                            SplitHandle.thickness,
-                    };
-                    return Stack(
-                      children: [
-                        Positioned(
-                          key: const ValueKey('pane-text'),
-                          left: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: textWidth,
-                          child: Offstage(
-                            offstage: textWidth == 0,
-                            child: _textPane(scheme),
-                          ),
+                      IconButton(
+                        key: const Key('redo'),
+                        tooltip: 'Refaire (Ctrl+Y)',
+                        icon: const Icon(Icons.redo),
+                        onPressed: _history.canRedo ? _redoEdit : null,
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Nouveau',
+                        icon: const Icon(Icons.note_add_outlined),
+                        onPressed: _new,
+                      ),
+                      IconButton(
+                        tooltip: 'Ouvrir',
+                        icon: const Icon(Icons.folder_open),
+                        onPressed: _open,
+                      ),
+                      if (widget.files.savesInPlace &&
+                          _settings.recent.isNotEmpty)
+                        PopupMenuButton<String>(
+                          key: const Key('recent'),
+                          tooltip: 'Fichiers récents',
+                          icon: const Icon(Icons.history),
+                          onSelected: (path) => path.isEmpty
+                              ? setState(_settings.clearRecent)
+                              : _openRecent(path),
+                          itemBuilder: (context) => [
+                            for (final path in _settings.recent)
+                              PopupMenuItem(
+                                key: Key('recent-$path'),
+                                value: path,
+                                child: Text(
+                                  path,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            const PopupMenuDivider(),
+                            const PopupMenuItem(
+                              key: Key('recent-clear'),
+                              value: '',
+                              child: Text('Vider la liste'),
+                            ),
+                          ],
                         ),
-                        if (shown == ViewMode.both)
+                      IconButton(
+                        tooltip: 'Enregistrer',
+                        icon: const Icon(Icons.save_alt),
+                        onPressed: _save,
+                      ),
+                      if (widget.files.savesInPlace)
+                        IconButton(
+                          key: const Key('save-as'),
+                          tooltip: 'Enregistrer sous…',
+                          icon: const Icon(Icons.save_as),
+                          onPressed: () => _save(saveAs: true),
+                        ),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                  body: LayoutBuilder(
+                    builder: (context, box) {
+                      final wide = box.maxWidth >= _splitWidth;
+                      final shown = _mode == ViewMode.both && !wide
+                          ? ViewMode.text
+                          : _mode;
+                      final graph = _graph;
+                      // Les deux volets restent dans l'arbre (le texte garde son défilement,
+                      // le graphe sa sélection) : celui qu'on ne montre pas a une largeur
+                      // nulle.
+                      final textWidth = switch (shown) {
+                        ViewMode.text => box.maxWidth,
+                        ViewMode.graph => 0.0,
+                        ViewMode.both => _textWidthIn(box.maxWidth),
+                      };
+                      final graphWidth = switch (shown) {
+                        ViewMode.text => 0.0,
+                        ViewMode.graph => box.maxWidth,
+                        ViewMode.both =>
+                          box.maxWidth -
+                              _textWidthIn(box.maxWidth) -
+                              SplitHandle.thickness,
+                      };
+                      return Stack(
+                        children: [
                           Positioned(
-                            left: textWidth,
+                            key: const ValueKey('pane-text'),
+                            left: 0,
                             top: 0,
                             bottom: 0,
-                            width: SplitHandle.thickness,
-                            child: SplitHandle(
-                              key: const Key('split-text-graph'),
-                              axis: Axis.horizontal,
-                              onStart: () => _shareAtDragStart = _textShare,
-                              onDrag: (dx) => setState(
-                                () => _textShare =
-                                    _shareAtDragStart + dx / box.maxWidth,
-                              ),
+                            width: textWidth,
+                            child: Offstage(
+                              offstage: textWidth == 0,
+                              child: _textPane(scheme),
                             ),
                           ),
-                        // Des clés : la poignée n'existe que dans un des modes, et sans
-                        // elles le graphe serait reconstruit (et sa page ouverte
-                        // perdue) à chaque changement de mode.
-                        Positioned(
-                          key: const ValueKey('pane-graph'),
-                          right: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: graphWidth,
-                          child: Offstage(
-                            offstage: graphWidth == 0,
-                            child: graph == null
-                                ? const Center(
-                                    child: Text(
-                                      "Aucun graphe : le texte n'est pas encore valide.",
+                          if (shown == ViewMode.both)
+                            Positioned(
+                              left: textWidth,
+                              top: 0,
+                              bottom: 0,
+                              width: SplitHandle.thickness,
+                              child: SplitHandle(
+                                key: const Key('split-text-graph'),
+                                axis: Axis.horizontal,
+                                onStart: () => _shareAtDragStart = _textShare,
+                                onDrag: (dx) => setState(
+                                  () => _textShare =
+                                      _shareAtDragStart + dx / box.maxWidth,
+                                ),
+                              ),
+                            ),
+                          // Des clés : la poignée n'existe que dans un des modes, et sans
+                          // elles le graphe serait reconstruit (et sa page ouverte
+                          // perdue) à chaque changement de mode.
+                          Positioned(
+                            key: const ValueKey('pane-graph'),
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: graphWidth,
+                            child: Offstage(
+                              offstage: graphWidth == 0,
+                              child: graph == null
+                                  ? const Center(
+                                      child: Text(
+                                        "Aucun graphe : le texte n'est pas encore valide.",
+                                      ),
+                                    )
+                                  : GraphPanel(
+                                      graph: graph,
+                                      layout: _layout!,
+                                      service: _diagnostics.service,
+                                      onGoToPage: _goToPage,
+                                      onGoToMacro: _goToMacro,
+                                      editing: _diagnostics.isValid
+                                          ? GraphEditing(
+                                              text: () => _text.text,
+                                              apply: _applyEdit,
+                                            )
+                                          : null,
+                                      stale: _diagnostics.isValid
+                                          ? null
+                                          : _statusText(),
+                                      fitToken: _loads,
                                     ),
-                                  )
-                                : GraphPanel(
-                                    graph: graph,
-                                    layout: _layout!,
-                                    service: _diagnostics.service,
-                                    onGoToPage: _goToPage,
-                                    onGoToMacro: _goToMacro,
-                                    editing: _diagnostics.isValid
-                                        ? GraphEditing(
-                                            text: () => _text.text,
-                                            apply: _applyEdit,
-                                          )
-                                        : null,
-                                    stale: _diagnostics.isValid
-                                        ? null
-                                        : _statusText(),
-                                    fitToken: _loads,
-                                  ),
+                            ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
