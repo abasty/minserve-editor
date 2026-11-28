@@ -85,6 +85,10 @@ class _EditorPageState extends State<EditorPage> {
   late Diagnostics _diagnostics = diagnose(_initialText);
   late ViewMode _mode = widget.initialMode;
 
+  /// Augmente à chaque ajout ou suppression d'un asset : la liste des assets se
+  /// relit alors.
+  int _assetsRevision = 0;
+
   /// Augmente à chaque fichier chargé : le graphe se recadre alors sur l'écran.
   int _loads = 0;
 
@@ -470,7 +474,7 @@ class _EditorPageState extends State<EditorPage> {
     }
     if (!mounted) return;
     // Les aperçus relisent les assets : un `affiche` qui manquait s'affiche.
-    setState(() {});
+    setState(() => _assetsRevision++);
     final parts = [
       if (added.isNotEmpty)
         added.length == 1
@@ -570,6 +574,9 @@ class _EditorPageState extends State<EditorPage> {
       child: AssetsScope(
         source: _assetSource,
         setup: _assetsSetup,
+        enabled: widget.files.savesInPlace,
+        revision: _assetsRevision,
+        onChanged: () => setState(() => _assetsRevision++),
         child: AssetDropZone(
           enabled: widget.files.savesInPlace,
           onFiles: _addAssets,

@@ -25,6 +25,9 @@ echo "==> Building Flutter web app (release, base-href $BASE_HREF)"
 # --no-web-resources-cdn : CanvasKit et les polices sont servis avec l'application,
 # rien n'est chargé depuis les serveurs de Google.
 flutter test
+# Flutter réutilise parfois une police d'icônes périmée entre deux compilations : une icône
+# ajoutée depuis s'afficherait comme un caractère étranger. On force sa régénération.
+rm -rf build/flutter_assets
 flutter build web --release --base-href "$BASE_HREF" --csp --no-web-resources-cdn --no-wasm-dry-run
 
 echo "==> Fetching $REMOTE/$BRANCH"

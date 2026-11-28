@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:minterm_view/minterm_view.dart';
 
 import '../assets.dart';
+import 'asset_view.dart';
 
 /// Demande un fichier du dossier assets : la liste (filtrable) à gauche, l'écran
 /// Videotex du fichier choisi à droite. Rend son chemin, ou `null` si on annule.
@@ -177,46 +177,11 @@ class _AssetDialogState extends State<_AssetDialog> {
     if (path == null) {
       return const Center(child: Text('Choisissez un fichier.'));
     }
-    final TMinitel minitel;
-    final int size;
-    try {
-      final bytes = _source.read(path);
-      size = bytes.length;
-      minitel = TMinitel()..emulate(bytes);
-    } on AssetException catch (e) {
-      return Text(
-        e.message,
-        key: const Key('asset-error'),
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          key: const Key('asset-preview'),
-          color: Colors.black,
-          child: MinitelView(
-            minitel: minitel,
-            colors: _color ? MinColors : MinGrey,
-          ),
-        ),
-        Row(
-          children: [
-            Expanded(child: Text('$size octets')),
-            IconButton(
-              key: const Key('asset-colors'),
-              tooltip: _color
-                  ? 'Couleur (passer en niveaux de gris)'
-                  : 'Niveaux de gris (passer en couleur)',
-              isSelected: _color,
-              icon: const Icon(Icons.palette_outlined),
-              selectedIcon: const Icon(Icons.palette),
-              onPressed: () => setState(() => _color = !_color),
-            ),
-          ],
-        ),
-      ],
+    return AssetView(
+      source: _source,
+      path: path,
+      color: _color,
+      onColorChanged: (v) => setState(() => _color = v),
     );
   }
 }

@@ -8,6 +8,8 @@ import '../split_handle.dart';
 import 'graph_dialogs.dart';
 import '../preview/page_preview.dart';
 import '../preview/test_data.dart';
+import '../assets.dart';
+import 'assets_panel.dart';
 import 'library.dart';
 import 'minget_panel.dart';
 import 'page_forms.dart';
@@ -36,7 +38,7 @@ enum _PageTab { overview, rules, input, access, screen, preview }
 enum _Scope { page, upTo, only }
 
 /// Les trois vues du volet, toujours accessibles par la barre du haut.
-enum _View { graph, page, mingets }
+enum _View { graph, page, mingets, assets }
 
 class GraphPanel extends StatefulWidget {
   const GraphPanel({
@@ -274,6 +276,12 @@ class _GraphPanelState extends State<GraphPanel> {
                     label: Text('Mingets ($macros)'),
                     enabled: widget.service != null,
                   ),
+                  if (AssetsScope.enabledOf(context))
+                    const ButtonSegment(
+                      value: _View.assets,
+                      icon: Icon(Icons.folder_outlined, size: 18),
+                      label: Text('Assets'),
+                    ),
                 ],
                 selected: {_mode},
                 onSelectionChanged: (v) {
@@ -453,6 +461,22 @@ class _GraphPanelState extends State<GraphPanel> {
     final matches = _matches;
     final service = widget.service;
     final open = _mode == _View.page ? _open : null;
+    // Le panneau des assets n'existe que tant qu'on le regarde : il relit alors le
+    // dossier (voir `AssetsPanel`).
+    final assets = _mode == _View.assets
+        ? AssetsPanel(
+            service: service,
+            onOpenPage: (page) => setState(() {
+              _mode = _View.page;
+              _selected = page;
+              _open = page;
+              _instr = null;
+              _tab = _PageTab.screen;
+            }),
+            color: _previewColor,
+            onColorChanged: (v) => setState(() => _previewColor = v),
+          )
+        : const SizedBox.shrink();
     final mingets = service == null
         ? const SizedBox.shrink()
         : MingetPanel(
@@ -573,8 +597,12 @@ class _GraphPanelState extends State<GraphPanel> {
         Expanded(
           child: IndexedStack(
             sizing: StackFit.expand,
-            index: _mode == _View.mingets ? 1 : 0,
-            children: [body, mingets],
+            index: switch (_mode) {
+              _View.mingets => 1,
+              _View.assets => 2,
+              _ => 0,
+            },
+            children: [body, mingets, assets],
           ),
         ),
       ],

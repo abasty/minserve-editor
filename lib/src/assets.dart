@@ -13,6 +13,12 @@ class AssetException implements Exception {
   String toString() => message;
 }
 
+/// Vrai si [path] est caché : un de ses éléments commence par un point (un
+/// fichier temporaire, un dossier de contrôle de version...). Ces fichiers ne sont
+/// pas montrés.
+bool isHiddenAsset(String path) =>
+    path.split('/').any((e) => e.startsWith('.'));
+
 /// Le fichier qu'on veut ajouter existe déjà dans les assets.
 class AssetExistsException extends AssetException {
   const AssetExistsException(super.message);
@@ -47,13 +53,18 @@ abstract interface class AssetSource {
   Uint8List read(String path);
 
   /// Les chemins de tous les fichiers du dossier (sous-dossiers compris, avec
-  /// des `/`), triés.
+  /// des `/`), triés. Les fichiers et dossiers cachés (dont le nom commence par
+  /// un point) ne sont pas listés.
   List<String> list();
 
   /// Ajoute le fichier [name] (à la racine du dossier). Lève
   /// [AssetExistsException] s'il existe déjà et que [overwrite] est faux, et
   /// [AssetException] si le nom ou la taille ne conviennent pas.
   void write(String name, Uint8List bytes, {bool overwrite = false});
+
+  /// Supprime le fichier [path] (relatif au dossier). Lève [AssetException] s'il
+  /// n'existe pas ou ne peut pas l'être.
+  void delete(String path);
 }
 
 /// Des assets en mémoire (les essais ; plus tard des fichiers choisis dans le
@@ -67,7 +78,17 @@ class MapAssets implements AssetSource {
   final String label;
 
   @override
-  List<String> list() => files.keys.toList()..sort();
+  List<String> list() => [
+    for (final p in files.keys)
+      if (!isHiddenAsset(p)) p,
+  ]..sort();
+
+  @override
+  void delete(String path) {
+    if (files.remove(path) == null) {
+      throw AssetException('fichier introuvable dans assets : $path');
+    }
+  }
 
   @override
   void write(String name, Uint8List bytes, {bool overwrite = false}) {
@@ -126,11 +147,35 @@ class AssetsScope extends InheritedWidget {
     super.key,
     required this.source,
     this.setup,
+    this.enabled = false,
+    this.revision = 0,
+    this.onChanged,
     required super.child,
   });
 
   final AssetSource? source;
   final AssetsSetup? setup;
+
+  /// Vrai si l'éditeur sait gérer des assets (le bureau) : l'onglet Assets existe,
+  /// même quand le service n'a pas encore de dossier ([source] est alors `null`).
+  final bool enabled;
+
+  /// Augmente à chaque ajout ou suppression : ce qui montre la liste des fichiers
+  /// la relit.
+  final int revision;
+
+  /// À appeler après avoir ajouté, remplacé ou supprimé un fichier.
+  final VoidCallback? onChanged;
+
+  static bool enabledOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AssetsScope>()?.enabled ??
+      false;
+
+  static int revisionOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AssetsScope>()?.revision ?? 0;
+
+  static VoidCallback? changedOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AssetsScope>()?.onChanged;
 
   static AssetsSetup? setupOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AssetsScope>()?.setup;
@@ -140,5 +185,8 @@ class AssetsScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AssetsScope old) =>
-      old.source != source || old.setup?.custom != setup?.custom;
+      old.source != source ||
+      old.setup?.custom != setup?.custom ||
+      old.enabled != enabled ||
+      old.revision != revision;
 }

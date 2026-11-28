@@ -198,6 +198,9 @@ class DirectoryAssets implements AssetSource {
       for (final entity in Directory(root).listSync(recursive: true)) {
         if (entity is! File) continue;
         final relative = entity.path.substring(root.length + 1);
+        if (isHiddenAsset(relative.replaceAll(Platform.pathSeparator, '/'))) {
+          continue;
+        }
         // Les mêmes refus que `read` : un lien qui sort du dossier n'est pas
         // proposé.
         try {
@@ -243,6 +246,20 @@ class DirectoryAssets implements AssetSource {
     } on FileSystemException catch (e) {
       throw AssetException(
         'écriture impossible : ${e.osError?.message ?? e.message} ($name)',
+      );
+    }
+  }
+
+  @override
+  void delete(String path) {
+    // Mêmes contrôles que pour une lecture : un vrai fichier, dans le dossier.
+    _resolve(path);
+    try {
+      // On retire l'entrée du dossier (un lien symbolique est retiré, pas sa cible).
+      File('${directory.resolveSymbolicLinksSync()}/$path').deleteSync();
+    } on FileSystemException catch (e) {
+      throw AssetException(
+        'suppression impossible : ${e.osError?.message ?? e.message} ($path)',
       );
     }
   }

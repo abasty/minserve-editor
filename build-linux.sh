@@ -11,6 +11,11 @@ set -euo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 flutter test
+
+# Flutter réutilise parfois une police d'icônes périmée entre deux compilations : une icône
+# ajoutée depuis s'afficherait comme un caractère étranger. On force sa régénération.
+rm -rf build/flutter_assets
+
 flutter build linux --release
 
 BUNDLE="build/linux/x64/release/bundle"

@@ -646,6 +646,15 @@ Classées de la plus utile à la plus lourde ; aucune n'est décidée.
      choisit un autre dossier que `assets/` à côté du service (la configuration du serveur peut le placer
      ailleurs), « Par défaut » y revient ; le choix est mémorisé par service (chemin du `service.yaml`).
      `AssetsSetup` (dans `AssetsScope`) porte ces deux actions.
+   - **D2d, onglet Assets (fait)** : un quatrième onglet de la barre fixe (`Graphe | Page | Mingets | Assets`, bureau
+     seulement) : la liste des fichiers du dossier (`AssetSource.list`), avec pour chacun « affiché par n endroits »
+     ou « aucune page ne l'affiche » ; une section « Manquants » pour les `affiche` dont le fichier n'est pas dans le
+     dossier ; à droite l'écran du fichier choisi (`AssetView`, partagé avec la fenêtre « Choisir un fichier »), sa
+     taille, les pages qui l'affichent (`assetUses` : macros et `si` développés, `init` compris ; toucher une page
+     l'ouvre) et « Supprimer » (`AssetSource.delete`, avec confirmation qui cite les pages concernées ; définitif,
+     « défaire » ne le rend pas ; un lien symbolique est retiré, pas sa cible). Le dossier se change ici aussi
+     (« Dossier… », « Par défaut »). La liste se relit à l'ouverture de l'onglet, au bouton « Relire le dossier »
+     et quand un fichier est déposé ou supprimé (`AssetsScope.revision`).
    - **D2c, glisser-déposer (faite)** : sur le bureau, déposer un ou plusieurs fichiers sur la fenêtre les
      copie dans les assets du service (`AssetDropZone`, paquet `desktop_drop`, qui montre « Déposez les
      fichiers… » pendant qu'on les tient au-dessus). `AssetSource.write(nom, octets, {overwrite})` : un nom de

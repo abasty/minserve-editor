@@ -67,7 +67,7 @@ Le même code compile en application de bureau (plan : `documents/minserve-edito
 (l'exécutable, `data/` et `lib/` restent ensemble). Il faut GTK 3 sur la machine, et `zenity` ou `kdialog`
 pour les boîtes d'ouverture et d'enregistrement ; rien n'est publié. Sur le bureau, « Enregistrer » (Ctrl+S)
 réécrit le fichier ouvert, « Enregistrer sous… » (Ctrl+Maj+S) en choisit un autre, et
-`minserve_editor service.yaml` ouvre un fichier au départ. Déposer des fichiers sur la fenêtre les ajoute au dossier `assets` du service.
+`minserve_editor service.yaml` ouvre un fichier au départ. Déposer des fichiers sur la fenêtre les ajoute au dossier `assets` du service. L'onglet **Assets** liste ces fichiers (quelles pages les affichent, lesquels manquent), montre leur écran et permet de les supprimer.
 
 ## Documentation
 

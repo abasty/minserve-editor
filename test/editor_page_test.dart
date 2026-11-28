@@ -94,6 +94,7 @@ Future<void> pumpEditor(
   String? message,
   bool guardClose = false,
   AppSettings? settings,
+  ViewMode mode = ViewMode.both,
 }) async {
   tester.view.physicalSize = const Size(1000, 900);
   tester.view.devicePixelRatio = 1;
@@ -105,7 +106,7 @@ Future<void> pumpEditor(
         initialFile: file,
         startupMessage: message,
         guardClose: guardClose,
-        initialMode: ViewMode.both,
+        initialMode: mode,
         settings: settings,
       ),
     ),
