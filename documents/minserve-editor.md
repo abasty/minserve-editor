@@ -473,7 +473,20 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        dans le navigateur (même format), plus « Exporter » / « Importer » un fichier `.yaml` de bibliothèque
        pour la partager ou la sauvegarder. Les modèles personnels s'affichent dans la même liste, avec une
        étiquette qui les distingue de ceux livrés.
-9. **Édition directe sur l'aperçu** (§5.3).
+9. **Édition directe sur l'aperçu** (§5.3), en trois temps :
+   - **9a, qui a écrit quelle case (faite)** : `minserve_core` expose `ServicePage.screenOrigins`, parallèle
+     à `screen` : pour chaque instruction développée, le numéro de l'élément de la liste `ecran` du texte
+     qui l'a produite (appel de macro, `fois` : tous les mêmes numéros ; un `si` est un seul élément). Côté
+     éditeur, `cellOrigins` (`lib/src/preview/cell_origins.dart`) rend les instructions d'une page une par une
+     dans un terminal et note après chacune les cases dont le contenu ou les attributs ont changé :
+     `CellOrigins.at(ligne, col)` donne l'élément qui a écrit la case en dernier (`null` : case non
+     touchée par la page), `cellsOf(élément)` les cases d'un élément. Une instruction qui réécrit ce qu'une
+     autre avait déjà écrit à l'identique ne prend pas la case. 14 ms au pire sur les pages de
+     `example/service.yaml` (147 instructions). Rien n'est encore visible dans l'interface.
+   - **9b, cliquer pour choisir** (à faire) : un clic sur l'aperçu choisit l'élément dans l'onglet Écran ;
+     le survol met la zone en évidence.
+   - **9c, modifier sur l'aperçu** (à faire) : cliquer règle la `position`, glisser crée un `rectangle` ou
+     déplace une instruction.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais
 une fois `minterm_view` extrait.

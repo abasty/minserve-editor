@@ -32,6 +32,27 @@ class PagePreviewData {
   final String? error;
 }
 
+/// Le lecteur de fichiers `affiche` d'un aperçu : il lit dans [source] si on en a
+/// une ; ce qu'il ne peut pas lire est ajouté à [missing] (avec la raison dans
+/// [problems]) et vaut des octets vides, pour que le reste de l'aperçu se fasse.
+AssetReader previewAssets(
+  AssetSource? source,
+  List<String> missing,
+  Map<String, String> problems,
+) {
+  return (String path) {
+    if (source != null) {
+      try {
+        return source.read(path);
+      } on AssetException catch (e) {
+        problems[path] = e.message;
+      }
+    }
+    if (!missing.contains(path)) missing.add(path);
+    return Uint8List(0);
+  };
+}
+
 /// Rend [page] du [service] dans un nouveau terminal Minitel.
 PagePreviewData renderPreview(
   Service service,
@@ -43,17 +64,7 @@ PagePreviewData renderPreview(
 }) {
   final missing = <String>[];
   final problems = <String, String>{};
-  Uint8List assets(String path) {
-    if (source != null) {
-      try {
-        return source.read(path);
-      } on AssetException catch (e) {
-        problems[path] = e.message;
-      }
-    }
-    if (!missing.contains(path)) missing.add(path);
-    return Uint8List(0);
-  }
+  final assets = previewAssets(source, missing, problems);
 
   final minitel = TMinitel();
   String? error;
