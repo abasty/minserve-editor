@@ -97,6 +97,28 @@ class _ScreenFormState extends State<ScreenForm> {
 
   /// Les instructions cochées, pour les extraire en minget.
   final _checked = <int>{};
+
+  /// Le contexte de chaque ligne montrée, pour la faire défiler jusqu'à la vue
+  /// quand on la choisit ailleurs (sur l'aperçu).
+  final _rowContexts = <int, BuildContext>{};
+
+  @override
+  void didUpdateWidget(ScreenForm old) {
+    super.didUpdateWidget(old);
+    final selected = widget.selected;
+    if (selected != null && selected != old.selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final row = _rowContexts[selected];
+        if (mounted && row != null && row.mounted) {
+          Scrollable.ensureVisible(
+            row,
+            duration: const Duration(milliseconds: 150),
+          );
+        }
+      });
+    }
+  }
+
   int _count = -1;
 
   /// Les cochées forment-elles une suite sans trou ?
@@ -197,130 +219,142 @@ class _ScreenFormState extends State<ScreenForm> {
             key: Key('screen-row-${item.index}'),
             // Toucher une ligne la choisit, sans gêner ses champs.
             onPointerDown: (_) => widget.onSelect?.call(item.index),
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                color: item.index == widget.selected
-                    ? theme.colorScheme.primaryContainer.withValues(alpha: 0.6)
-                    : null,
-              ),
-              child: Row(
-                children: [
-                  // Le numéro sert aussi de case à cocher (pour extraire en minget) :
-                  // coché, il devient une pastille pleine.
-                  Tooltip(
-                    message: 'Cocher pour extraire en minget',
-                    child: InkWell(
-                      key: Key('screen-check-${item.index}'),
-                      customBorder: const CircleBorder(),
-                      onTap: () => setState(() {
-                        if (!_checked.remove(item.index)) {
-                          _checked.add(item.index);
-                        }
-                      }),
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _checked.contains(item.index)
-                              ? theme.colorScheme.primary
-                              : null,
-                        ),
-                        child: Text(
-                          '${item.index + 1}',
-                          style: _checked.contains(item.index)
-                              ? TextStyle(
-                                  fontSize: 12,
-                                  color: theme.colorScheme.onPrimary,
-                                )
-                              : theme.textTheme.bodySmall,
+            child: Builder(
+              builder: (rowContext) {
+                _rowContexts[item.index] = rowContext;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    color: item.index == widget.selected
+                        ? theme.colorScheme.primaryContainer.withValues(
+                            alpha: 0.6,
+                          )
+                        : null,
+                  ),
+                  child: Row(
+                    children: [
+                      // Le numéro sert aussi de case à cocher (pour extraire en minget) :
+                      // coché, il devient une pastille pleine.
+                      Tooltip(
+                        message: 'Cocher pour extraire en minget',
+                        child: InkWell(
+                          key: Key('screen-check-${item.index}'),
+                          customBorder: const CircleBorder(),
+                          onTap: () => setState(() {
+                            if (!_checked.remove(item.index)) {
+                              _checked.add(item.index);
+                            }
+                          }),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _checked.contains(item.index)
+                                  ? theme.colorScheme.primary
+                                  : null,
+                            ),
+                            child: Text(
+                              '${item.index + 1}',
+                              style: _checked.contains(item.index)
+                                  ? TextStyle(
+                                      fontSize: 12,
+                                      color: theme.colorScheme.onPrimary,
+                                    )
+                                  : theme.textTheme.bodySmall,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: item.multiline
-                        ? _block(context, item)
-                        : (_asText.contains(item.index)
-                                  ? null
-                                  : _fields(item)) ??
-                              CommitField(
-                                key: Key('screen-$page-${item.index}'),
-                                width: double.infinity,
-                                value: item.text,
-                                onCommit: (v) => apply(
-                                  (t) =>
-                                      replaceScreenItem(t, page, item.index, v),
-                                ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: item.multiline
+                            ? _block(context, item)
+                            : (_asText.contains(item.index)
+                                      ? null
+                                      : _fields(item)) ??
+                                  CommitField(
+                                    key: Key('screen-$page-${item.index}'),
+                                    width: double.infinity,
+                                    value: item.text,
+                                    onCommit: (v) => apply(
+                                      (t) => replaceScreenItem(
+                                        t,
+                                        page,
+                                        item.index,
+                                        v,
+                                      ),
+                                    ),
+                                  ),
+                      ),
+                      if (!item.multiline && _fields(item) != null)
+                        IconButton(
+                          key: Key('screen-mode-${item.index}'),
+                          tooltip: _asText.contains(item.index)
+                              ? 'Montrer les champs'
+                              : 'Écrire en texte',
+                          visualDensity: VisualDensity.compact,
+                          isSelected: _asText.contains(item.index),
+                          icon: const Icon(Icons.code, size: 18),
+                          onPressed: () => setState(() {
+                            if (!_asText.remove(item.index)) {
+                              _asText.add(item.index);
+                            }
+                          }),
+                        ),
+                      IconButton(
+                        key: Key('screen-up-${item.index}'),
+                        tooltip: 'Monter',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.arrow_upward, size: 18),
+                        onPressed: item.index == 0
+                            ? null
+                            : () => apply(
+                                (t) => moveScreenItem(t, page, item.index, -1),
                               ),
+                      ),
+                      IconButton(
+                        key: Key('screen-down-${item.index}'),
+                        tooltip: 'Descendre',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.arrow_downward, size: 18),
+                        onPressed: item.index == items.length - 1
+                            ? null
+                            : () => apply(
+                                (t) => moveScreenItem(t, page, item.index, 1),
+                              ),
+                      ),
+                      IconButton(
+                        key: Key('screen-copy-${item.index}'),
+                        tooltip: 'Dupliquer',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.content_copy, size: 18),
+                        onPressed: () => apply(
+                          (t) => duplicateScreenItem(t, page, item.index),
+                        ),
+                      ),
+                      _insert(
+                        context,
+                        item.index + 1,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.add, size: 18),
+                        ),
+                      ),
+                      IconButton(
+                        key: Key('screen-delete-${item.index}'),
+                        tooltip: 'Supprimer',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        onPressed: () =>
+                            apply((t) => removeScreenItem(t, page, item.index)),
+                      ),
+                    ],
                   ),
-                  if (!item.multiline && _fields(item) != null)
-                    IconButton(
-                      key: Key('screen-mode-${item.index}'),
-                      tooltip: _asText.contains(item.index)
-                          ? 'Montrer les champs'
-                          : 'Écrire en texte',
-                      visualDensity: VisualDensity.compact,
-                      isSelected: _asText.contains(item.index),
-                      icon: const Icon(Icons.code, size: 18),
-                      onPressed: () => setState(() {
-                        if (!_asText.remove(item.index)) {
-                          _asText.add(item.index);
-                        }
-                      }),
-                    ),
-                  IconButton(
-                    key: Key('screen-up-${item.index}'),
-                    tooltip: 'Monter',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.arrow_upward, size: 18),
-                    onPressed: item.index == 0
-                        ? null
-                        : () => apply(
-                            (t) => moveScreenItem(t, page, item.index, -1),
-                          ),
-                  ),
-                  IconButton(
-                    key: Key('screen-down-${item.index}'),
-                    tooltip: 'Descendre',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.arrow_downward, size: 18),
-                    onPressed: item.index == items.length - 1
-                        ? null
-                        : () => apply(
-                            (t) => moveScreenItem(t, page, item.index, 1),
-                          ),
-                  ),
-                  IconButton(
-                    key: Key('screen-copy-${item.index}'),
-                    tooltip: 'Dupliquer',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.content_copy, size: 18),
-                    onPressed: () =>
-                        apply((t) => duplicateScreenItem(t, page, item.index)),
-                  ),
-                  _insert(
-                    context,
-                    item.index + 1,
-                    child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(Icons.add, size: 18),
-                    ),
-                  ),
-                  IconButton(
-                    key: Key('screen-delete-${item.index}'),
-                    tooltip: 'Supprimer',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    onPressed: () =>
-                        apply((t) => removeScreenItem(t, page, item.index)),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         if (_checked.isNotEmpty)

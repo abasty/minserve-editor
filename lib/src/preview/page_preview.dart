@@ -5,6 +5,8 @@ import 'package:minserve_core/minserve_core.dart';
 import 'package:minterm_view/minterm_view.dart';
 
 import '../assets.dart';
+import 'cell_origins.dart';
+import 'screen_pick.dart';
 
 /// Ce que le serveur enverrait au terminal pour afficher [page] : l'écran
 /// d'initialisation du service, puis la page. Les fichiers `affiche` viennent
@@ -123,6 +125,9 @@ class PagePreview extends StatelessWidget {
     this.caption,
     this.notice,
     this.inputZone = true,
+    this.onPickItem,
+    this.selectedItem,
+    this.itemOffset = 0,
   });
 
   final Service service;
@@ -147,6 +152,18 @@ class PagePreview extends StatelessWidget {
 
   /// Pourquoi l'aperçu demandé n'a pas pu être fait.
   final String? notice;
+
+  /// Avec [large] : toucher l'écran désigne l'élément de la liste `ecran` qui a
+  /// écrit la case touchée, et le survol le colore. `null` : l'écran n'est pas
+  /// sensible au pointeur.
+  final ValueChanged<int>? onPickItem;
+
+  /// L'élément à garder coloré (numéro dans la liste `ecran` de la page).
+  final int? selectedItem;
+
+  /// À ajouter aux numéros d'éléments de l'écran montré : quand il ne montre
+  /// qu'un morceau de la page, ses éléments sont renumérotés.
+  final int itemOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -216,6 +233,20 @@ class PagePreview extends StatelessWidget {
       ],
     );
     if (large) {
+      final screen = MinitelView(minitel: data.minitel, colors: palette);
+      CellOrigins? origins;
+      if (onPickItem != null && data.error == null) {
+        try {
+          origins = cellOrigins(
+            service,
+            servicePage,
+            variables: variables,
+            source: source,
+          );
+        } on Object {
+          origins = null;
+        }
+      }
       return Column(
         children: [
           Expanded(
@@ -223,7 +254,15 @@ class PagePreview extends StatelessWidget {
               key: const Key('preview-screen'),
               color: Colors.black,
               alignment: Alignment.center,
-              child: MinitelView(minitel: data.minitel, colors: palette),
+              child: origins == null
+                  ? screen
+                  : ScreenPick(
+                      origins: origins,
+                      selected: selectedItem,
+                      itemOffset: itemOffset,
+                      onPick: onPickItem,
+                      child: screen,
+                    ),
             ),
           ),
           Padding(padding: const EdgeInsets.all(8), child: notes),

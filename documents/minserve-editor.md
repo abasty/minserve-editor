@@ -483,8 +483,14 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
      touchée par la page), `cellsOf(élément)` les cases d'un élément. Une instruction qui réécrit ce qu'une
      autre avait déjà écrit à l'identique ne prend pas la case. 14 ms au pire sur les pages de
      `example/service.yaml` (147 instructions). Rien n'est encore visible dans l'interface.
-   - **9b, cliquer pour choisir** (à faire) : un clic sur l'aperçu choisit l'élément dans l'onglet Écran ;
-     le survol met la zone en évidence.
+   - **9b, cliquer pour choisir (faite)** : sur l'aperçu en grand d'une page (modifiable), `ScreenPick`
+     (`lib/src/preview/screen_pick.dart`) rend l'écran sensible au pointeur : la case survolée désigne
+     l'élément de la liste `ecran` qui l'a écrite (`CellOrigins.at`), ses cases sont colorées (bleu) et le curseur
+     devient une main ; un clic le choisit dans l'onglet Écran (qui s'ouvre au besoin, la ligne défile jusqu'à la
+     vue) ; l'élément choisi reste coloré (ambre), aussi quand on le choisit dans la liste. Un clic sur une
+     case que la page n'a pas écrite ne fait rien. Quand l'aperçu ne montre qu'un morceau (« jusqu'à n » ou
+     « n seule »), les numéros sont décalés pour rester ceux de la page (`itemOffset`). Un caractère en
+     double hauteur est à son élément sur ses deux lignes.
    - **9c, modifier sur l'aperçu** (à faire) : cliquer règle la `position`, glisser crée un `rectangle` ou
      déplace une instruction.
 

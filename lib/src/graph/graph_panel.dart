@@ -645,7 +645,21 @@ class _GraphPanelState extends State<GraphPanel> {
       caption: caption,
       notice: notice,
       inputZone: caption == null,
+      // Toucher l'écran choisit l'élément qui a écrit la case, dans l'onglet
+      // Écran (les éléments d'un morceau sont renumérotés à partir de `from`).
+      onPickItem: widget.editing == null ? null : _pickFromPreview,
+      selectedItem: _tab == _PageTab.screen ? at : null,
+      itemOffset: partial && notice == null && _scope == _Scope.only ? at : 0,
     );
+  }
+
+  /// Un élément de l'écran a été touché sur l'aperçu : on l'ouvre dans l'onglet
+  /// Écran.
+  void _pickFromPreview(int item) {
+    setState(() {
+      _tab = _PageTab.screen;
+      _instr = item;
+    });
   }
 
   /// L'instruction choisie, si elle existe encore dans la page [name].

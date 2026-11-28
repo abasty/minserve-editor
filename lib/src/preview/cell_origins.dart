@@ -13,7 +13,9 @@ import 'page_preview.dart';
 ///
 /// C'est ce qui permet, sur l'aperçu, de retrouver quelle ligne du service a
 /// produit ce qu'on montre du doigt. Un appel de macro, un `fois` ou un `si` est
-/// un seul élément : toutes les cases qu'il écrit portent son numéro.
+/// un seul élément : toutes les cases qu'il écrit portent son numéro. Un
+/// caractère en double hauteur, que le terminal dessine sur deux lignes, a ses deux
+/// cases (celle du haut et celle du bas) : le terminal les change toutes les deux.
 class CellOrigins {
   CellOrigins._(this._origin);
 
