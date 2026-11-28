@@ -7,7 +7,20 @@ import 'graph_panel.dart' show GraphEditing;
 import 'library.dart';
 import 'service_edit.dart';
 
-const _numericKeys = {'ligne', 'col', 'largeur', 'hauteur', 'nombre', 'depuis'};
+const _numericKeys = {
+  'ligne',
+  'col',
+  'largeur',
+  'hauteur',
+  'L',
+  'C',
+  'dL',
+  'dC',
+  'cols',
+  'ligs',
+  'nombre',
+  'depuis',
+};
 
 /// Le type de chaque paramètre de [macro] : celui qu'elle déclare, sinon celui
 /// qu'on devine de la façon dont le corps s'en sert (un `ligne: $1` est un

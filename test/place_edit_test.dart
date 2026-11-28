@@ -39,13 +39,10 @@ void main() {
 
   test('un rectangle : son coin change, pas sa taille', () {
     final text = page('''
-      - rectangle: {ligne: 2, col: 3, largeur: 10, hauteur: 4, couleur: rouge}
+      - rectangle: {L: 2, C: 3, cols: 10, ligs: 4, couleur: rouge}
 ''');
     final r = placeScreenItem(text, 'a', 0, 7, 9);
-    expect(
-      r.text,
-      contains('rectangle: {ligne: 7, col: 9, largeur: 10, hauteur: 4'),
-    );
+    expect(r.text, contains('rectangle: {L: 7, C: 9, cols: 10, ligs: 4'));
   });
 
   test('un texte précédé de sa position : on règle cette position', () {
@@ -87,7 +84,7 @@ void main() {
       r.text,
       contains(
         '      - efface\n'
-        '      - position: {ligne: 5, col: 6}\n'
+        '      - position: {L: 5, C: 6}\n'
         '      - couleur: {texte: rouge}\n'
         '      - doublehauteur\n'
         '      - ecrit: "Titre"',
@@ -109,7 +106,7 @@ void main() {
       contains(
         '      - position: {ligne: 3, col: 5}\n'
         '      - ecrit: "un"\n'
-        '      - position: {ligne: 9, col: 9}\n'
+        '      - position: {L: 9, C: 9}\n'
         '      - ecrit: "deux"',
       ),
     );
@@ -156,7 +153,7 @@ void main() {
       - couleur: {texte: rouge}
       - ecrit: "x"
       - ecrit: "y"
-      - rectangle: {ligne: 7, col: 8, largeur: 2, hauteur: 2, couleur: bleu}
+      - rectangle: {L: 7, C: 8, cols: 2, ligs: 2, fond: bleu}
 ''');
       expect(screenItemPlace(text, 'a', 1), (3, 5));
       expect(screenItemPlace(text, 'a', 3), (3, 5));
@@ -201,7 +198,7 @@ void main() {
       final r = shiftScreenItem(text, 'a', 0, 2, 3, fallback: (1, 1));
       // Une position est ajoutée avant le texte, à la case repère décalée.
       expect(r.index, 1);
-      expect(r.text, contains('position: {ligne: 3, col: 4}'));
+      expect(r.text, contains('position: {L: 3, C: 4}'));
       expect(
         () => shiftScreenItem(text, 'a', 0, 2, 3),
         throwsA(isA<EditException>()),
@@ -221,13 +218,13 @@ void main() {
         r.text,
         contains(
           '      - efface\n'
-          '      - rectangle: {ligne: 4, col: 6, largeur: 10, hauteur: 3, '
-          'couleur: bleu}\n'
+          '      - rectangle: {L: 4, C: 6, cols: 10, ligs: 3, '
+          'fond: bleu}\n'
           '      - ecrit: "x"',
         ),
       );
       final end = addScreenRectangle(text, 'a', 2, 1, 1, 40, 1, color: 'rouge');
-      expect(end.text, contains('largeur: 40, hauteur: 1, couleur: rouge}'));
+      expect(end.text, contains('cols: 40, ligs: 1, fond: rouge}'));
     });
 
     test('une taille que le serveur refuse : texte inchangé', () {

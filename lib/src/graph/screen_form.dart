@@ -18,19 +18,19 @@ import 'service_edit.dart';
 /// le libellé du menu, et l'instruction avec des valeurs par défaut.
 const screenPalette = <(String, String)>[
   ('efface — efface l\'écran', 'efface'),
-  ('position — place le curseur', 'position: {ligne: 1, col: 1}'),
+  ('position — place le curseur', 'position: {L: 1, C: 1}'),
   ('ecrit — écrit du texte', 'ecrit: "Texte"'),
   ('couleur — couleur du texte ou du fond', 'couleur: {texte: blanc}'),
   (
     'rectangle — rectangle plein',
-    'rectangle: {ligne: 1, col: 1, largeur: 10, hauteur: 1, couleur: blanc}',
+    'rectangle: {L: 1, C: 1, cols: 10, ligs: 1, fond: blanc}',
   ),
   ('repete — répète un caractère', 'repete: {caractere: "-", nombre: 10}'),
   (
     'paragraphe — texte long plié aux mots',
-    'paragraphe: {valeur: "Texte", ligne: 1, hauteur: 3, col: 1, largeur: 40}',
+    'paragraphe: {valeur: "Texte", L: 1, ligs: 3, C: 1, cols: 40}',
   ),
-  ('deplace — déplace le curseur', 'deplace: {col: 1}'),
+  ('deplace — déplace le curseur', 'deplace: {dC: 1}'),
   ('doublehauteur', 'doublehauteur'),
   ('doublelargeur', 'doublelargeur'),
   ('doubletaille', 'doubletaille'),
@@ -445,29 +445,29 @@ class _Param {
 /// Les paramètres des instructions qui s'écrivent `nom: {clé: valeur, ...}`.
 const _mapParams = <String, List<_Param>>{
   'position': [
-    _Param('ligne', _Kind.integer, required: true),
-    _Param('col', _Kind.integer, required: true),
+    _Param('L', _Kind.integer, required: true),
+    _Param('C', _Kind.integer, required: true),
   ],
-  'deplace': [_Param('ligne', _Kind.integer), _Param('col', _Kind.integer)],
-  'couleur': [_Param('texte', _Kind.color), _Param('fond', _Kind.color)],
+  'deplace': [_Param('dL', _Kind.integer), _Param('dC', _Kind.integer)],
+  'couleur': [_Param('encre', _Kind.color), _Param('fond', _Kind.color)],
   'repete': [
     _Param('caractere', _Kind.text, required: true, width: 80),
     _Param('nombre', _Kind.integer, required: true),
   ],
   'rectangle': [
-    _Param('ligne', _Kind.integer, required: true),
-    _Param('col', _Kind.integer, required: true),
-    _Param('largeur', _Kind.integer, required: true),
-    _Param('hauteur', _Kind.integer, required: true),
-    _Param('couleur', _Kind.color, required: true),
+    _Param('L', _Kind.integer, required: true),
+    _Param('C', _Kind.integer, required: true),
+    _Param('cols', _Kind.integer, required: true),
+    _Param('ligs', _Kind.integer, required: true),
+    _Param('fond', _Kind.color, required: true),
   ],
   'paragraphe': [
     _Param('valeur', _Kind.text, required: true, width: 200),
-    _Param('ligne', _Kind.integer, required: true),
-    _Param('hauteur', _Kind.integer, required: true),
-    _Param('col', _Kind.integer),
-    _Param('largeur', _Kind.integer),
-    _Param('couleur', _Kind.color),
+    _Param('L', _Kind.integer, required: true),
+    _Param('ligs', _Kind.integer, required: true),
+    _Param('C', _Kind.integer),
+    _Param('cols', _Kind.integer),
+    _Param('encre', _Kind.color),
   ],
 };
 
@@ -696,14 +696,16 @@ extension on _ScreenFormState {
   }
 
   Widget _param(ScreenItem item, String name, YamlMap map, _Param p) {
-    final key = Key('screen-$page-${item.index}-${p.key}');
-    final current = map[p.key] == null ? '' : '${map[p.key]}';
+    // Le champ porte le nom que la table écrit (`ligne` ou `L`...).
+    final shown = screenKeyIn(map, name, p.key);
+    final key = Key('screen-$page-${item.index}-$shown');
+    final current = map[shown] == null ? '' : '${map[shown]}';
     bool write(Object? v) =>
         apply((t) => setScreenParam(t, page, item.index, name, p.key, v));
     if (p.kind == _Kind.color) {
       return ColorPick(
         key: key,
-        label: p.key,
+        label: shown,
         value: current,
         required: p.required,
         onChanged: (v) => write(v.isEmpty ? null : v),
@@ -712,7 +714,7 @@ extension on _ScreenFormState {
     return CommitField(
       key: key,
       width: p.width,
-      label: p.key,
+      label: shown,
       value: current,
       onCommit: (v) {
         final text = v.trim();

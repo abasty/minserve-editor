@@ -239,7 +239,7 @@ pages:
         codeText(tester),
         contains(
           '      - efface\n'
-          '      - position: {ligne: 5, col: 6}\n'
+          '      - position: {L: 5, C: 6}\n'
           '      - ecrit: "x"',
         ),
       );
@@ -371,8 +371,8 @@ pages:
         codeText(tester),
         contains(
           '      - ecrit: "Bonjour"\n'
-          '      - rectangle: {ligne: 14, col: 6, largeur: 10, hauteur: 4, '
-          'couleur: bleu}\n'
+          '      - rectangle: {L: 14, C: 6, cols: 10, ligs: 4, '
+          'fond: bleu}\n'
           '      - position: {ligne: 10, col: 1}',
         ),
       );
@@ -390,7 +390,7 @@ pages:
       await dragCells(tester, 17, 15, -3, -9);
       expect(
         codeText(tester),
-        contains('rectangle: {ligne: 14, col: 6, largeur: 10, hauteur: 4'),
+        contains('rectangle: {L: 14, C: 6, cols: 10, ligs: 4'),
       );
     });
 
@@ -413,7 +413,7 @@ pages:
         codeText(tester),
         contains(
           '      - ecrit: "Fin"\n'
-          '      - rectangle: {ligne: 20, col: 2, largeur: 5, hauteur: 2',
+          '      - rectangle: {L: 20, C: 2, cols: 5, ligs: 2',
         ),
       );
     });

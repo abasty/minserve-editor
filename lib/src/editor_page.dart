@@ -3,6 +3,8 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:minserve_core/minserve_core.dart'
+    show checkKeyMigration, migrateKeyNames;
 
 import 'asset_drop.dart';
 import 'assets.dart';
@@ -113,6 +115,7 @@ class _EditorPageState extends State<EditorPage> {
     _text.addListener(_edited);
     FocusManager.instance.addListener(_focusChanged);
     _useGraph(_diagnostics);
+    _oldKeyNames = _countOldKeyNames(_initialText, _diagnostics.isValid);
     if (widget.guardClose) {
       // Le moteur du bureau transmet la fermeture de la fenêtre au cadre
       // d'application, qui la demande ici.
@@ -229,6 +232,42 @@ class _EditorPageState extends State<EditorPage> {
   void _setDiagnostics(String text) {
     _diagnostics = diagnose(text);
     _useGraph(_diagnostics);
+    _oldKeyNames = _countOldKeyNames(text, _diagnostics.isValid);
+  }
+
+  /// Le nombre de clés d'écran écrites à l'ancien nom (`ligne`, `col`...) dans le
+  /// texte, qu'on peut passer aux nouveaux (`L`, `C`...) ; 0 si le texte n'est pas
+  /// valide.
+  int _oldKeyNames = 0;
+
+  static int _countOldKeyNames(String text, bool valid) {
+    if (!valid) return 0;
+    try {
+      return migrateKeyNames(text).renamed;
+    } on FormatException {
+      return 0;
+    }
+  }
+
+  /// Passe toutes les clés d'écran aux nouveaux noms, en une seule étape
+  /// d'historique. Le serveur accepte les deux écritures : rien ne change à
+  /// l'affichage, et c'est vérifié page par page avant d'écrire.
+  void _migrateNames() {
+    var renamed = 0;
+    final done = _applyEdit((text) {
+      final m = migrateKeyNames(text);
+      final problem = checkKeyMigration(text, m.text);
+      if (problem != null) {
+        throw EditException('Migration refusée, rien n\'est changé : $problem');
+      }
+      renamed = m.renamed;
+      return m.text;
+    });
+    if (done && renamed > 0) {
+      _tell(
+        '$renamed clé${renamed > 1 ? 's' : ''} renommée${renamed > 1 ? 's' : ''} : l\'affichage ne change pas.',
+      );
+    }
   }
 
   void _goToPage(String name, {String? section, int? rule}) {
@@ -683,6 +722,17 @@ class _EditorPageState extends State<EditorPage> {
                         onPressed: _history.canRedo ? _redoEdit : null,
                       ),
                       const SizedBox(width: 8),
+                      if (_oldKeyNames > 0)
+                        IconButton(
+                          key: const Key('migrate-names'),
+                          tooltip:
+                              'Passer aux nouveaux noms des clés d\'écran '
+                              '(L, C, cols, ligs, encre, fond) : '
+                              '$_oldKeyNames clé${_oldKeyNames > 1 ? 's' : ''} '
+                              'à renommer',
+                          icon: const Icon(Icons.auto_fix_high),
+                          onPressed: _migrateNames,
+                        ),
                       IconButton(
                         tooltip: 'Nouveau',
                         icon: const Icon(Icons.note_add_outlined),

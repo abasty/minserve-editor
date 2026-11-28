@@ -16,7 +16,7 @@ macros:
       - {nom: L, type: entier, defaut: 4, min: 1, max: 23, description: "Ligne du titre"}
       - {nom: texte, type: texte, defaut: "Titre", description: "Le titre (40 caractères au plus)"}
     ecran:
-      - position: {ligne: $1, col: "$(max(1, (40 - longueur($2)) / 2 + 1))"}
+      - position: {L: $1, C: "$(max(1, (40 - longueur($2)) / 2 + 1))"}
       - doublehauteur                            # aussi : doublelargeur, doubletaille, taillenormale
       - ecrit: "$2"
 
@@ -27,7 +27,7 @@ macros:
       - {nom: L, type: entier, defaut: 1, min: 1, max: 23, description: "Ligne du titre"}
       - {nom: texte, type: texte, defaut: "Titre de la page"}
     ecran:
-      - position: {ligne: $1, col: 1}
+      - position: {L: $1, C: 1}
       - couleur: {fond: rouge}
       - ecrit: " "
       - effacefindeligne
@@ -38,15 +38,15 @@ macros:
   regle:
     description: "Une ligne magenta sur la ligne 23, au-dessus de la zone de saisie"
     ecran:
-      - position: {ligne: 23, col: 1}
-      - couleur: {texte: magenta}
+      - position: {L: 23, C: 1}
+      - couleur: {encre: magenta}
       - repete: {caractere: "_", nombre: 40}
 
   # Le bandeau bleu de la zone de saisie : « Votre choix : ».
   choix:
     description: "Le bandeau bleu « Votre choix : » de la zone de saisie"
     ecran:
-      - couleur: {texte: blanc, fond: bleu}
+      - couleur: {encre: blanc, fond: bleu}
       - ecrit: " Votre choix :"
       - effacefindeligne
 
@@ -72,7 +72,7 @@ macros:
       - fois:
           nombre: $6
           ecran:
-            - position: {ligne: $1, col: "$($2 + 1)"}
+            - position: {L: $1, C: "$($2 + 1)"}
             - repete: {caractere: "_", nombre: "$($4 + 1)"}
 
       # Les lignes : la ligne i est à la ligne d'écran L + 2 + 2 * i.
@@ -80,14 +80,14 @@ macros:
           nombre: $3
           variable: i
           ecran:
-            - position: {ligne: "$($1 + 2 + 2 * $i)", col: $2}
+            - position: {L: "$($1 + 2 + 2 * $i)", C: $2}
             - doublehauteur
             # Le bord de gauche.
             - fois:
                 nombre: $6
                 ecran:
                   - ecrit: "}"
-            - couleur: {texte: $5}
+            - couleur: {encre: $5}
             - inversion: actif
             - fois:
                 nombre: $6
@@ -96,7 +96,7 @@ macros:
             # La bande.
             - repete: {caractere: " ", nombre: $4}
             # Le bord de droite.
-            - couleur: {texte: blanc}
+            - couleur: {encre: blanc}
             - inversion: inactif
             - fois:
                 nombre: $6
@@ -107,7 +107,7 @@ macros:
       - fois:
           nombre: $6
           ecran:
-            - position: {ligne: "$($1 + 2 * $3 + 1)", col: "$($2 + 1)"}
+            - position: {L: "$($1 + 2 * $3 + 1)", C: "$($2 + 1)"}
             - repete: {caractere: "~", nombre: "$($4 + 1)"}
 
 
@@ -128,44 +128,44 @@ macros:
       - {nom: cols, type: entier, defaut: 36, min: 1, max: 40, description: "Largeur du cadre, sans son bord de droite"}
       - {nom: fond, type: texte, defaut: "rouge", description: "Couleur du fond du cadre (les motifs du relief la reprennent) : noir, rouge, vert, jaune, bleu, magenta, cyan ou blanc"}
     ecran:
-      - position: {ligne: $1, col: $2}
-      - couleur: {texte: $5, fond: cyan}
+      - position: {L: $1, C: $2}
+      - couleur: {encre: $5, fond: cyan}
       - graphique
       - repete: {caractere: "/", nombre: $4}
       - couleur: {fond: noir}
       - ecrit: "\x7f"
-      - position: {ligne: "$($1 + 1)", col: $2}
-      - couleur: {texte: magenta, fond: vert}
+      - position: {L: "$($1 + 1)", C: $2}
+      - couleur: {encre: magenta, fond: vert}
       - graphique
       - repete: {caractere: "|", nombre: $4}
-      - couleur: {texte: $5, fond: noir}
+      - couleur: {encre: $5, fond: noir}
       - ecrit: "o"
 
       - fois:
           nombre: $3
           variable: i
           ecran:
-            - position: {ligne: "$($1 + 2 + $i)", col: $2}
-            - couleur: {texte: $5, fond: magenta}
+            - position: {L: "$($1 + 2 + $i)", C: $2}
+            - couleur: {encre: $5, fond: magenta}
             - graphique
             - repete: {caractere: " ", nombre: $4}
             - couleur: {fond: noir}
             - ecrit: "j"
 
-      - position: {ligne: "$($1 + 2 + $3)", col: $2}
-      - couleur: {texte: $5, fond: magenta}
+      - position: {L: "$($1 + 2 + $3)", C: $2}
+      - couleur: {encre: $5, fond: magenta}
       - graphique
       - repete: {caractere: "p", nombre: $4}
       - couleur: {fond: noir}
       - ecrit: "j"
 
-      - position: {ligne: "$($1 + 3 + $3)", col: $2}
-      - couleur: {texte: bleu, fond: $5}
+      - position: {L: "$($1 + 3 + $3)", C: $2}
+      - couleur: {encre: bleu, fond: $5}
       - graphique
       - ecrit: "#"
-      - couleur: {texte: bleu, fond: noir}
+      - couleur: {encre: bleu, fond: noir}
       - repete: {caractere: "#", nombre: $($4 - 1)}
-      - couleur: {texte: $5}
+      - couleur: {encre: $5}
       - ecrit: "j"
 
   # Une ligne de menu : [L, C, cols, car, texte]. (L, C) est son début. La barre fait « cols » colonnes
@@ -183,15 +183,15 @@ macros:
       - {nom: car, type: texte, defaut: "A", description: "Le caractère du choix (un seul)"}
       - {nom: texte, type: texte, defaut: "Un choix", description: "Le texte du choix"}
     ecran:
-      - position: {ligne: $1, col: $2}
+      - position: {L: $1, C: $2}
       - souligne: actif
       - inversion: actif
-      - couleur: {texte: magenta}
+      - couleur: {encre: magenta}
       - ecrit: " "
-      - couleur: {texte: cyan}
+      - couleur: {encre: cyan}
       - doublelargeur
       - ecrit: "$4"
       - taillenormale
-      - couleur: {texte: blanc}
+      - couleur: {encre: blanc}
       - ecrit: "{$5"
       - repete: {caractere: " ", nombre: "$(max(0, $3 - 4 - longueur($5)))"}

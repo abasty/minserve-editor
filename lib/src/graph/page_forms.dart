@@ -413,16 +413,19 @@ class InputForm extends StatelessWidget {
     );
   }
 
+  /// Un nombre de la zone de saisie. [key] est le nouveau nom de la clé ; la table
+  /// garde celui qu'elle écrit (`ligne` ou `L`...), et le champ aussi.
   Widget _int(YamlMap zone, String key, String label, {double width = 80}) {
+    final shown = screenKeyIn(zone, 'zonesaisie', key);
     return CommitField(
-      key: Key('input-$key-$page'),
+      key: Key('input-$shown-$page'),
       width: width,
       label: label,
-      value: zone[key] == null ? '' : '${zone[key]}',
+      value: zone[shown] == null ? '' : '${zone[shown]}',
       onCommit: (v) {
         final n = int.tryParse(v.trim());
         if (n == null) return false;
-        return apply((t) => setValue(t, [..._base, 'zonesaisie', key], n));
+        return apply((t) => setValue(t, [..._base, 'zonesaisie', shown], n));
       },
     );
   }
@@ -430,8 +433,11 @@ class InputForm extends StatelessWidget {
   Widget _zone(BuildContext context, YamlMap zone) {
     final known = {
       'ligne',
+      'L',
       'col',
+      'C',
       'longueur',
+      'cols',
       'curseur',
       'casse',
       'regex',
@@ -448,9 +454,9 @@ class InputForm extends StatelessWidget {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _int(zone, 'ligne', 'Ligne'),
-        _int(zone, 'col', 'Colonne'),
-        _int(zone, 'longueur', 'Longueur'),
+        _int(zone, 'L', 'Ligne'),
+        _int(zone, 'C', 'Colonne'),
+        _int(zone, 'cols', 'Longueur'),
         Pick(
           key: const Key('input-curseur'),
           width: 130,

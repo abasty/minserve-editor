@@ -508,6 +508,17 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        instruction ou un autre onglet. Chaque clic est un « défaire ». Limites : une instruction en double
        hauteur se place par sa ligne du bas (celle de la `position`) ; les appels de macro ne se placent pas
        encore (leurs paramètres de position varient).
+     - **Nouveaux noms des clés d'écran (fait, voir `documents/HARMONISATION-NOMS.md` de Minserve)** : le serveur
+       accepte `L`, `C`, `dL`, `dC`, `cols`, `ligs`, `encre` et `fond` à côté de `ligne`, `col`, `largeur`,
+       `hauteur`, `longueur`, `texte` et `couleur`. L'éditeur lit les deux écritures et garde celle qu'une
+       instruction emploie déjà : `screenKeyAliases`, `screenKeyName` et `screenKeyIn` (`service_edit.dart`) ;
+       `setScreenParam` retrouve la bonne clé quel que soit le nom donné, et ajoute une clé dans le style de la
+       table ; les champs de l'onglet Écran et de la zone de saisie portent le nom écrit (`ligne` ou `L`, clés de
+       widgets `screen-a-0-L`...) ; tout ce que l'éditeur écrit de neuf (`position` ajoutée, rectangle dessiné, instruction
+       ajoutée depuis la liste, zone d'une nouvelle page, bibliothèque) emploie les nouveaux noms. Un bouton
+       « Passer aux nouveaux noms » (icône baguette, barre du haut) apparaît quand le texte a des clés à
+       l'ancien nom : il applique `migrateKeyNames` de `minserve_core` en une seule étape d'historique, après
+       `checkKeyMigration` (mêmes octets pour chaque page, sinon refus). La bibliothèque est migrée.
      - **9c-2, glisser (fait)** : l'aperçu en grand reçoit les événements du pointeur directement (`Listener`,
        pas de seuil de glisser : un glisser commence en quittant la case de départ, sur la même case c'est un
        clic). **Déplacer** : glisser un élément qui se place (mêmes instructions qu'en 9c-1) le choisit et le

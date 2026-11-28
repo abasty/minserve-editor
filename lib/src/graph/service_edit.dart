@@ -418,7 +418,7 @@ String addRule(
     final last = _lastLine(page, lines, page.span.start.line);
     lines.insertAll(last + 1, [
       '${pad}entree:',
-      '$pad  zonesaisie: {ligne: 24, col: 1, longueur: ${c?.length ?? 1}, '
+      '$pad  zonesaisie: {L: 24, C: 1, cols: ${c?.length ?? 1}, '
           'curseur: ${c != null ? 'visible' : 'invisible'}}',
       '$pad  validation: [$key]',
       '${pad}action:',
@@ -648,7 +648,7 @@ accessOf(String text, String page) {
 // --- L'écran d'une page ---
 
 /// Une instruction de l'`ecran` d'une page, telle qu'elle est écrite dans le
-/// texte : `efface`, `position: {ligne: 3, col: 5}`...
+/// texte : `efface`, `position: {L: 3, C: 5}`...
 class ScreenItem {
   const ScreenItem(this.index, this.text, this.name, this.multiline);
 
@@ -896,10 +896,68 @@ String moveScreenItem(String text, String page, int index, int delta) {
   return _checked(s.lines.join('\n'));
 }
 
+/// L'ancien nom de chaque clé d'instruction d'écran, par instruction (nouveau
+/// nom → ancien nom). Le serveur accepte les deux écritures ; l'éditeur lit les
+/// deux, et écrit celle que la table emploie déjà (ou la nouvelle pour une table
+/// neuve). Voir `documents/HARMONISATION-NOMS.md` de Minserve.
+const screenKeyAliases = <String, Map<String, String>>{
+  'position': {'L': 'ligne', 'C': 'col'},
+  'deplace': {'dL': 'ligne', 'dC': 'col'},
+  'couleur': {'encre': 'texte'},
+  'rectangle': {
+    'L': 'ligne',
+    'C': 'col',
+    'cols': 'largeur',
+    'ligs': 'hauteur',
+    'fond': 'couleur',
+  },
+  'paragraphe': {
+    'L': 'ligne',
+    'ligs': 'hauteur',
+    'C': 'col',
+    'cols': 'largeur',
+    'encre': 'couleur',
+  },
+  'zonesaisie': {
+    'L': 'ligne',
+    'C': 'col',
+    'cols': 'longueur',
+    'encre': 'couleur',
+  },
+  'zonemessage': {'L': 'ligne', 'ligs': 'hauteur', 'encre': 'couleur'},
+};
+
+/// Le nouveau nom de la clé [key] de l'instruction [instruction] (que [key] soit
+/// écrite sous son ancien ou son nouveau nom).
+String screenKeyName(String instruction, String key) {
+  final aliases = screenKeyAliases[instruction];
+  if (aliases == null) return key;
+  for (final e in aliases.entries) {
+    if (e.value == key) return e.key;
+  }
+  return key;
+}
+
+/// Le nom sous lequel la table [map] de l'instruction [instruction] écrit (ou
+/// écrirait) la clé [key], donnée sous l'un ou l'autre nom : celui qu'elle
+/// emploie ; si la clé n'y est pas, l'ancien nom quand la table écrit déjà
+/// d'autres clés à l'ancien nom, sinon le nouveau.
+String screenKeyIn(YamlMap? map, String instruction, String key) {
+  final neu = screenKeyName(instruction, key);
+  final old = screenKeyAliases[instruction]?[neu];
+  if (old == null || map == null) return neu;
+  if (map.containsKey(neu)) return neu;
+  if (map.containsKey(old)) return old;
+  final aliases = screenKeyAliases[instruction]!.values.toSet();
+  return map.keys.any(aliases.contains) ? old : neu;
+}
+
 /// Écrit le paramètre [key] de l'instruction [index] de l'écran de [page], par
-/// exemple `ligne` de `position: {ligne: 3, col: 5}` ([name] est `position`).
-/// [value] à `null` retire le paramètre. Seules les tables écrites en ligne
-/// (`{...}`) se modifient ainsi ; le reste du texte ne change pas.
+/// exemple `L` de `position: {L: 3, C: 5}` ([name] est `position`). [key] peut
+/// être donnée sous l'ancien (`ligne`) ou le nouveau nom : la table garde celui
+/// qu'elle emploie. [value] à `null` retire le paramètre. Seules les tables
+/// écrites en ligne (`{...}`) se modifient ainsi ; le reste du texte ne change
+/// pas.
 String setScreenParam(
   String text,
   String page,
@@ -916,6 +974,7 @@ String setScreenParam(
       'Cette instruction n\'est pas écrite en ligne : modifiez-la dans le texte.',
     );
   }
+  key = screenKeyIn(map, name, key);
   final e = YamlEditor(text);
   if (value == null) {
     if (!map.containsKey(key)) return text;
@@ -1146,7 +1205,7 @@ String duplicateMacro(String text, String from, String to) {
 // --- Extraire des instructions en minget ---
 
 /// Une valeur d'une instruction qu'on peut rendre variable en extrayant les
-/// instructions dans une macro : le `12` de `position: {ligne: 12, col: 4}`, le
+/// instructions dans une macro : le `12` de `position: {L: 12, C: 4}`, le
 /// texte d'un `ecrit`...
 class ExtractValue {
   const ExtractValue(this.item, this.path, this.value, this.type, this.name);
@@ -1632,8 +1691,10 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
     at = governing;
     name = 'position';
   }
-  final row = valueAt(text, ['pages', page, 'ecran', at, name, 'ligne']);
-  final col = valueAt(text, ['pages', page, 'ecran', at, name, 'col']);
+  final table = valueAt(text, ['pages', page, 'ecran', at, name]);
+  if (table is! YamlMap) return null;
+  final row = table[screenKeyIn(table, name, 'L')];
+  final col = table[screenKeyIn(table, name, 'C')];
   return row is int && col is int ? (row, col) : null;
 }
 
@@ -1669,8 +1730,8 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
     );
   }
   String set(String t, int at, String kind) {
-    var out = setScreenParam(t, page, at, kind, 'ligne', row);
-    out = setScreenParam(out, page, at, kind, 'col', col);
+    var out = setScreenParam(t, page, at, kind, 'L', row);
+    out = setScreenParam(out, page, at, kind, 'C', col);
     return out;
   }
 
@@ -1686,7 +1747,7 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
     text,
     page,
     start,
-    'position: {ligne: $row, col: $col}',
+    'position: {L: $row, C: $col}',
   );
   return (text: out, index: index + 1);
 }
@@ -1734,8 +1795,7 @@ bool canPlaceScreenItem(String name) => _placeable.contains(name);
     text,
     page,
     at,
-    'rectangle: {ligne: $row, col: $col, largeur: $width, hauteur: $height, '
-    'couleur: $color}',
+    'rectangle: {L: $row, C: $col, cols: $width, ligs: $height, fond: $color}',
   );
   return (text: out, index: at);
 }
