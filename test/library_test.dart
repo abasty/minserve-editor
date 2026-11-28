@@ -36,7 +36,7 @@ macros:
   cadre:
     description: "Un cadre"
     parametres:
-      - {nom: ligne, type: entier, defaut: 3, min: 1, max: 20}
+      - {nom: L, type: entier, defaut: 3, min: 1, max: 20}
     ecran:
       - position: {ligne: \$1, col: 1}
       - ecrit: "+"
@@ -266,7 +266,7 @@ void main() {
       '  cadre:\n'
       '    description: "Un cadre"\n'
       '    parametres:\n'
-      '      - {nom: ligne, type: entier, defaut: 3, min: 1, max: 20}\n'
+      '      - {nom: L, type: entier, defaut: 3, min: 1, max: 20}\n'
       '    ecran:\n'
       '      - position: {ligne: \$1, col: 1}\n'
       '      - ecrit: "+"\n'

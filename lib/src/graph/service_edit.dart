@@ -1171,6 +1171,30 @@ class ExtractParam {
   final String name;
 }
 
+/// Le nom proposé pour le paramètre d'une macro qui remplace la valeur de la clé
+/// [key] de l'instruction [instruction], d'après les conventions du service
+/// d'exemple : `L` et `C` (coordonnées), `ligs` et `cols` (nombres de lignes et de
+/// colonnes), `encre` et `fond` (couleurs). Les autres gardent le nom de leur clé.
+String _paramName(String instruction, String key) {
+  switch (key) {
+    case 'ligne':
+      return 'L';
+    case 'col':
+      return 'C';
+    case 'hauteur':
+      return 'ligs';
+    case 'largeur':
+      return 'cols';
+    case 'texte' when instruction == 'couleur':
+      return 'encre';
+    case 'couleur'
+        when instruction == 'rectangle' || instruction == 'paragraphe':
+      return 'fond';
+    default:
+      return key;
+  }
+}
+
 /// Les valeurs des instructions [from] à [to] de la page [page] qu'on peut
 /// rendre variables : les entiers et les textes des instructions à paramètres en
 /// ligne, et le texte d'un `ecrit`. Les blocs sur plusieurs lignes (`si`,
@@ -1199,10 +1223,11 @@ List<ExtractValue> extractableValues(
         if (scalar is! YamlScalar) continue;
         final v = scalar.value;
         final k = '${(e.key as YamlNode).value}';
+        final base = _paramName(key, k);
         if (v is int) {
-          found.add((i, [key, k], v, MacroType.entier, k));
+          found.add((i, [key, k], v, MacroType.entier, base));
         } else if (v is String && !v.contains(r'$')) {
-          found.add((i, [key, k], v, MacroType.texte, k));
+          found.add((i, [key, k], v, MacroType.texte, base));
         }
       }
     } else if (value is YamlScalar &&
@@ -1212,7 +1237,7 @@ List<ExtractValue> extractableValues(
       found.add((i, [key], value.value as String, MacroType.texte, 'texte'));
     }
   }
-  // Des noms distincts : ligne, ligne2...
+  // Des noms distincts : L, L2...
   final used = <String, int>{};
   return [
     for (final (i, path, v, type, base) in found)

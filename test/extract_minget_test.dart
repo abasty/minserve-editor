@@ -55,11 +55,12 @@ void main() {
         '4:repete.nombre=10',
       ],
     );
+    // Les noms suivent les conventions : L, C, encre (la couleur du texte)...
     expect(v.map((e) => e.name), [
-      'ligne',
-      'col',
+      'L',
+      'C',
+      'encre',
       'texte',
-      'texte2',
       'caractere',
       'nombre',
     ]);
@@ -77,13 +78,13 @@ void main() {
       4,
       name: 'titre-menu',
       description: 'Le titre',
-      params: [param(0, 'ligne'), param(1, 'col'), param(3, 'texte')],
+      params: [param(0, 'L'), param(1, 'C'), param(3, 'texte')],
     );
     final s = Service.parseString(out);
     final m = s.macros['titre-menu']!;
     expect(m.extended, isTrue);
     expect(m.description, 'Le titre');
-    expect(m.parameters.map((p) => p.name), ['ligne', 'col', 'texte']);
+    expect(m.parameters.map((p) => p.name), ['L', 'C', 'texte']);
     expect(m.parameters.map((p) => p.defaultValue), [3, 5, 'Menu']);
     expect(m.parameters.map((p) => p.type), [
       MacroType.entier,

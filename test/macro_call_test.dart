@@ -212,7 +212,7 @@ void extractTests() {
     await tester.tap(find.byKey(const Key('extract-use-2')));
     await tester.pumpAndSettle();
     // Deux paramètres de même nom : refusé.
-    await tester.enterText(find.byKey(const Key('extract-pname-2')), 'ligne');
+    await tester.enterText(find.byKey(const Key('extract-pname-2')), 'L');
     await tester.pumpAndSettle();
     expect(find.text('Déjà utilisé'), findsWidgets);
     await tester.enterText(find.byKey(const Key('extract-pname-2')), 'texte');
@@ -227,10 +227,7 @@ void extractTests() {
     expect(text, contains(r'- position: {ligne: $1, col: 5}'));
     expect(text, contains(r'- ecrit: "$2"'));
     final s = Service.parseString(text);
-    expect(s.macros['titre']!.parameters.map((p) => p.name), [
-      'ligne',
-      'texte',
-    ]);
+    expect(s.macros['titre']!.parameters.map((p) => p.name), ['L', 'texte']);
     // L'appel s'affiche avec ses champs.
     expect(find.byKey(const Key('screen-a-1-macro-name')), findsOneWidget);
   });
