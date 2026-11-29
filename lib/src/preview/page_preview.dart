@@ -137,6 +137,7 @@ class PagePreview extends StatelessWidget {
     this.adding = false,
     this.addZone = false,
     this.onAdd,
+    this.onDelete,
     this.hint,
   });
 
@@ -185,6 +186,9 @@ class PagePreview extends StatelessWidget {
   final bool adding;
   final bool addZone;
   final void Function(int row1, int col1, int row2, int col2)? onAdd;
+
+  /// Suppr sur l'écran : supprimer l'élément choisi.
+  final VoidCallback? onDelete;
 
   /// Une phrase sous l'écran (ce que fait le prochain clic).
   final String? hint;
@@ -312,6 +316,7 @@ class PagePreview extends StatelessWidget {
                           adding: adding,
                           addZone: addZone,
                           onAdd: onAdd,
+                          onDelete: onDelete,
                           child: screen,
                         ),
                       ),

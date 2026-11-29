@@ -681,6 +681,9 @@ class _GraphPanelState extends State<GraphPanel> {
       resizeAxes: (item) =>
           item >= 0 && item < sizes.length ? sizes[item] : null,
       onResize: (item, dLigs, dCols) => _resizeItem(name, item, dLigs, dCols),
+      onDelete: widget.editing == null || at == null
+          ? null
+          : () => _deleteSelected(name),
       adding: _adding != null && _tab == _PageTab.screen,
       addZone: _adding?.sized ?? false,
       onAdd: (r1, c1, r2, c2) => _addOnPreview(name, r1, c1, r2, c2),
@@ -820,6 +823,14 @@ class _GraphPanelState extends State<GraphPanel> {
     }
   }
 
+  /// Supprime l'instruction choisie de l'écran de [page] : plus rien n'est choisi.
+  void _deleteSelected(String page) {
+    final at = _instrIn(page);
+    if (at == null) return;
+    final done = widget.editing?.apply((t) => removeScreenItem(t, page, at));
+    if (done == true) setState(() => _instr = null);
+  }
+
   /// La poignée de l'élément [item] a été glissée : [dLigs] lignes et [dCols]
   /// colonnes de plus.
   void _resizeItem(String page, int item, int dLigs, int dCols) {
@@ -942,6 +953,17 @@ class _GraphPanelState extends State<GraphPanel> {
                 : (_adding != null
                       ? () => setState(() => _adding = null)
                       : () => _addInstruction(name)),
+          ),
+          IconButton(
+            key: const Key('delete-instruction'),
+            tooltip: 'Supprimer l\'instruction choisie (Suppr sur l\'écran)',
+            icon: const Icon(Icons.delete_outline),
+            onPressed:
+                widget.editing != null &&
+                    _tab == _PageTab.screen &&
+                    _instrIn(name) != null
+                ? () => _deleteSelected(name)
+                : null,
           ),
           IconButton(
             key: const Key('test-data-toggle'),

@@ -540,7 +540,10 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        place sur l'aperçu : un clic place le coin, un glisser désigne aussi la taille (`ligs`, `cols`) pour
        celles qui en ont une (`addScreenItemAt`). L'instruction est ajoutée après l'instruction choisie (à la
        fin sinon), puis choisie ; un texte reçoit sa `position`. Une instruction sans place s'ajoute tout de
-       suite. Le même bouton annule l'attente. L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
+       suite. Le même bouton annule l'attente. **Supprimer** : la touche Suppr (ou Retour arrière) quand l'écran de
+       l'aperçu a le clavier (on l'a en le touchant), ou l'icône corbeille de la barre, retire l'instruction
+       choisie (`removeScreenItem`) ; un seul « défaire ». Une `position` qui la précédait reste : elle se supprime
+       de la même façon. L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
        Une taille que le serveur refuse est refusée avec son message, texte inchangé.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais

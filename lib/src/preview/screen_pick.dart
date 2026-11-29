@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../graph/service_edit.dart' show SizeAxes;
 import 'cell_origins.dart';
@@ -130,6 +131,7 @@ class ScreenPick extends StatefulWidget {
     this.adding = false,
     this.addZone = false,
     this.onAdd,
+    this.onDelete,
   });
 
   final CellOrigins origins;
@@ -164,11 +166,24 @@ class ScreenPick extends StatefulWidget {
   final bool addZone;
   final void Function(int row1, int col1, int row2, int col2)? onAdd;
 
+  /// Suppr (ou Retour arrière) sur l'écran, quand un élément est choisi.
+  final VoidCallback? onDelete;
+
   @override
   State<ScreenPick> createState() => _ScreenPickState();
 }
 
 class _ScreenPickState extends State<ScreenPick> {
+  /// Le focus du clavier : pris en touchant l'écran, pour que Suppr agisse sur
+  /// l'élément choisi sans gêner la saisie ailleurs.
+  final _focus = FocusNode(debugLabel: 'écran de l\'aperçu');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
   /// L'élément sous le pointeur (numéro dans l'écran montré, sans le décalage).
   int? _hover;
 
@@ -239,6 +254,7 @@ class _ScreenPickState extends State<ScreenPick> {
   }
 
   void _pressed(PointerDownEvent e) {
+    _focus.requestFocus();
     if ((e.buttons & kSecondaryButton) != 0) return;
     final cell = _cell(e.localPosition);
     if (cell == null) return;
@@ -423,27 +439,43 @@ class _ScreenPickState extends State<ScreenPick> {
           });
         }
       },
-      child: Listener(
-        key: const Key('screen-pick'),
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: _pressed,
-        onPointerMove: _dragged,
-        onPointerUp: _released,
-        onPointerCancel: (_) => setState(_endDrag),
-        child: CustomPaint(
-          key: const Key('screen-highlight'),
-          foregroundPainter: ScreenHighlightPainter(
-            hovered: widget.adding
-                ? (_down ? const [] : [?_target])
-                : (_hover == null ? const [] : _cells(_hover!)),
-            selected: local == null ? const [] : _cells(local),
-            ghost: _ghost,
-            handle: _handle,
-            ghostColor: Colors.green.shade600,
-            hoverColor: widget.adding ? Colors.green.shade600 : scheme.primary,
-            selectedColor: Colors.amber.shade700,
+      child: Focus(
+        focusNode: _focus,
+        onKeyEvent: (node, event) {
+          if (event is KeyDownEvent &&
+              widget.selected != null &&
+              widget.onDelete != null &&
+              (event.logicalKey == LogicalKeyboardKey.delete ||
+                  event.logicalKey == LogicalKeyboardKey.backspace)) {
+            widget.onDelete!();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Listener(
+          key: const Key('screen-pick'),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: _pressed,
+          onPointerMove: _dragged,
+          onPointerUp: _released,
+          onPointerCancel: (_) => setState(_endDrag),
+          child: CustomPaint(
+            key: const Key('screen-highlight'),
+            foregroundPainter: ScreenHighlightPainter(
+              hovered: widget.adding
+                  ? (_down ? const [] : [?_target])
+                  : (_hover == null ? const [] : _cells(_hover!)),
+              selected: local == null ? const [] : _cells(local),
+              ghost: _ghost,
+              handle: _handle,
+              ghostColor: Colors.green.shade600,
+              hoverColor: widget.adding
+                  ? Colors.green.shade600
+                  : scheme.primary,
+              selectedColor: Colors.amber.shade700,
+            ),
+            child: widget.child,
           ),
-          child: widget.child,
         ),
       ),
     );

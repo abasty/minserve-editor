@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:minserve_core/minserve_core.dart';
 import 'package:minserve_editor/src/graph/screen_form.dart';
@@ -486,6 +487,40 @@ pages:
       await dragCells(tester, 10, 4, 0, 5); // L = 10, 6 colonnes
       expect(codeText(tester), contains('- macro: [barre, 10, 6]'));
       expect(find.byKey(const Key('preview-hint')), findsNothing);
+    });
+
+    testWidgets('supprimer l\'élément choisi : la touche Suppr', (
+      tester,
+    ) async {
+      await openPage(tester);
+      await tester.tapAt(cell(tester, 3, 7)); // « Bonjour » : élément 2
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(codeText(tester), isNot(contains('Bonjour')));
+      expect(codeText(tester), contains('"Fin"'));
+      expect(selected(tester), isNull);
+      // Un seul « défaire » le remet.
+      await tester.tap(find.byKey(const Key('undo')));
+      await tester.pumpAndSettle();
+      expect(codeText(tester), contains('Bonjour'));
+    });
+
+    testWidgets('supprimer : l\'icône, éteinte sans choix', (tester) async {
+      await openPage(tester);
+      bool enabled() =>
+          tester
+              .widget<IconButton>(find.byKey(const Key('delete-instruction')))
+              .onPressed !=
+          null;
+      expect(enabled(), false);
+      await tester.tapAt(cell(tester, 10, 2)); // « Fin » : élément 4
+      await tester.pumpAndSettle();
+      expect(enabled(), true);
+      await tester.tap(find.byKey(const Key('delete-instruction')));
+      await tester.pumpAndSettle();
+      expect(codeText(tester), isNot(contains('"Fin"')));
+      expect(enabled(), false);
     });
 
     testWidgets('annuler l\'ajout : le même bouton', (tester) async {
