@@ -2,11 +2,12 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:minserve_core/minserve_core.dart'
-    show MacroDefinition, Service, ServiceException;
+    show FieldInput, MacroDefinition, MessageInput, Service, ServiceException;
 
 import '../split_handle.dart';
 import 'graph_dialogs.dart';
 import '../preview/page_preview.dart';
+import '../preview/screen_pick.dart' show ScreenZone, kZoneItem;
 import '../preview/test_data.dart';
 import '../assets.dart';
 import 'assets_panel.dart';
@@ -109,6 +110,10 @@ class _GraphPanelState extends State<GraphPanel> {
   /// Une instruction qu'on ajoute et dont on attend la place, à désigner sur
   /// l'aperçu.
   _PendingAdd? _adding;
+
+  /// La zone de saisie de la page est choisie sur l'aperçu (plutôt qu'une
+  /// instruction).
+  var _zoneSel = false;
   final Map<String, String> _testVars = {};
 
   /// Le dernier clic sur un nœud, pour reconnaître le double clic sans
@@ -212,6 +217,7 @@ class _GraphPanelState extends State<GraphPanel> {
         _open = name;
         _instr = null;
         _adding = null;
+        _zoneSel = false;
       }
     });
     if (center && name != null && _mode != _View.page) _center(name);
@@ -223,6 +229,7 @@ class _GraphPanelState extends State<GraphPanel> {
     _mode = _View.page;
     _instr = null;
     _adding = null;
+    _zoneSel = false;
   });
 
   /// Montre le graphe, centré sur la page qu'on quitte s'il y en avait une.
@@ -479,6 +486,7 @@ class _GraphPanelState extends State<GraphPanel> {
               _open = page;
               _instr = null;
               _adding = null;
+              _zoneSel = false;
               _tab = _PageTab.screen;
             }),
             color: _previewColor,
@@ -497,6 +505,7 @@ class _GraphPanelState extends State<GraphPanel> {
               _open = page;
               _instr = null;
               _adding = null;
+              _zoneSel = false;
               _tab = _PageTab.screen;
             }),
             editing: widget.editing,
@@ -636,6 +645,34 @@ class _GraphPanelState extends State<GraphPanel> {
                 service.macros[macroCallName(i.text) ?? ''],
               ),
           ];
+    // La zone de saisie se désigne quand elle se voit : page entière et zone
+    // dessinée (le curseur n'y change rien).
+    final input = service.pages[name]?.input;
+    ScreenZone? zone;
+    SizeAxes? zoneAxes;
+    final drawn = input != null && input.drawFill;
+    if (drawn && widget.editing != null && _scope == _Scope.page) {
+      switch (input) {
+        case FieldInput(:final row, :final col, :final length):
+          zone = (
+            top: row,
+            left: col,
+            bottom: row,
+            right: min(40, col + length - 1),
+            sideways: true,
+          );
+          zoneAxes = (ligs: false, cols: true);
+        case MessageInput(:final row, :final height):
+          zone = (
+            top: row,
+            left: 1,
+            bottom: min(24, row + height - 1),
+            right: 40,
+            sideways: false,
+          );
+          zoneAxes = (ligs: true, cols: false);
+      }
+    }
     var shown = service;
     String? caption;
     String? notice;
@@ -669,18 +706,29 @@ class _GraphPanelState extends State<GraphPanel> {
       // Toucher l'écran choisit l'élément qui a écrit la case, dans l'onglet
       // Écran (les éléments d'un morceau sont renumérotés à partir de `from`).
       onPickItem: widget.editing == null ? null : _pickFromPreview,
-      onPickNone: widget.editing == null || _tab != _PageTab.screen
+      onPickNone:
+          widget.editing == null || (_tab != _PageTab.screen && !_zoneSel)
           ? null
-          : () => setState(() => _instr = null),
+          : () => setState(() {
+              _instr = null;
+              _zoneSel = false;
+            }),
       // Glisser un texte, une position, un rectangle, un appel de macro à
       // paramètres L et C... le déplace.
-      canMove: (item) => item >= 0 && item < movable.length && movable[item],
-      onMove: (item, dRow, dCol, anchor) =>
-          _moveItem(name, item, dRow, dCol, anchor),
+      zone: zone,
+      canMove: (item) =>
+          item == kZoneItem ||
+          (item >= 0 && item < movable.length && movable[item]),
+      onMove: (item, dRow, dCol, anchor) => item == kZoneItem
+          ? _moveZone(name, dRow, dCol)
+          : _moveItem(name, item, dRow, dCol, anchor),
       // La poignée de l'instruction choisie règle ses lignes et colonnes.
-      resizeAxes: (item) =>
-          item >= 0 && item < sizes.length ? sizes[item] : null,
-      onResize: (item, dLigs, dCols) => _resizeItem(name, item, dLigs, dCols),
+      resizeAxes: (item) => item == kZoneItem
+          ? zoneAxes
+          : (item >= 0 && item < sizes.length ? sizes[item] : null),
+      onResize: (item, dLigs, dCols) => item == kZoneItem
+          ? _resizeZone(name, dLigs, dCols)
+          : _resizeItem(name, item, dLigs, dCols),
       onDelete: widget.editing == null || at == null
           ? null
           : () => _deleteSelected(name),
@@ -693,7 +741,9 @@ class _GraphPanelState extends State<GraphPanel> {
                       '« ${_adding!.label} » (un simple clic garde sa taille).'
                 : 'Cliquez sur l\'écran pour placer « ${_adding!.label} ».')
           : null,
-      selectedItem: _tab == _PageTab.screen ? at : null,
+      selectedItem: _zoneSel
+          ? kZoneItem
+          : (_tab == _PageTab.screen ? at : null),
       itemOffset: partial && notice == null && _scope == _Scope.only ? at : 0,
     );
   }
@@ -831,6 +881,16 @@ class _GraphPanelState extends State<GraphPanel> {
     if (done == true) setState(() => _instr = null);
   }
 
+  /// La zone de saisie de [page] a été glissée.
+  void _moveZone(String page, int dRow, int dCol) {
+    widget.editing?.apply((t) => moveInputZone(t, page, dRow, dCol));
+  }
+
+  /// La poignée de la zone de saisie de [page] a été glissée.
+  void _resizeZone(String page, int dLigs, int dCols) {
+    widget.editing?.apply((t) => resizeInputZone(t, page, dLigs, dCols));
+  }
+
   /// La poignée de l'élément [item] a été glissée : [dLigs] lignes et [dCols]
   /// colonnes de plus.
   void _resizeItem(String page, int item, int dLigs, int dCols) {
@@ -859,8 +919,18 @@ class _GraphPanelState extends State<GraphPanel> {
   /// Un élément de l'écran a été touché sur l'aperçu : on l'ouvre dans l'onglet
   /// Écran.
   void _pickFromPreview(int item) {
+    if (item == kZoneItem) {
+      // La zone de saisie : on ouvre l'onglet Saisie.
+      setState(() {
+        _tab = _PageTab.input;
+        _instr = null;
+        _zoneSel = true;
+      });
+      return;
+    }
     setState(() {
       _tab = _PageTab.screen;
+      _zoneSel = false;
       _instr = item;
     });
   }
@@ -875,7 +945,10 @@ class _GraphPanelState extends State<GraphPanel> {
 
   void _selectInstruction(int i) {
     if (i != _instr) {
-      setState(() => _instr = i);
+      setState(() {
+        _instr = i;
+        _zoneSel = false;
+      });
     }
   }
 
@@ -1274,6 +1347,7 @@ class _GraphPanelState extends State<GraphPanel> {
                     onSelectionChanged: (v) => setState(() {
                       _tab = v.single;
                       if (_tab != _PageTab.screen) _adding = null;
+                      if (_tab != _PageTab.input) _zoneSel = false;
                     }),
                   ),
                 ),

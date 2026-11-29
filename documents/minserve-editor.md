@@ -543,7 +543,13 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        suite. Le même bouton annule l'attente. **Supprimer** : la touche Suppr (ou Retour arrière) quand l'écran de
        l'aperçu a le clavier (on l'a en le touchant), ou l'icône corbeille de la barre, retire l'instruction
        choisie (`removeScreenItem`) ; un seul « défaire ». Une `position` qui la précédait reste : elle se supprime
-       de la même façon. L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
+       de la même façon.
+       **Zone de saisie** : quand elle se voit (page entière, curseur visible, zone dessinée), la zone de la page
+       (`zonesaisie` ou `zonemessage`) se désigne sur l'aperçu comme une instruction (numéro `kZoneItem`, elle est
+       au-dessus de ce qui est dessous) : la toucher la choisit et ouvre l'onglet Saisie ; la glisser change sa
+       place (`moveInputZone` : `L` et `C` d'une `zonesaisie`, `L` seulement d'une `zonemessage`, qui fait toute la
+       largeur) ; sa poignée règle `cols` d'une `zonesaisie`, `ligs` d'une `zonemessage` (`resizeInputZone`). Ni
+       ajout ni suppression : `entree` et `action` vont ensemble, on les crée par l'onglet Règles. L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
        Une taille que le serveur refuse est refusée avec son message, texte inchangé.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais

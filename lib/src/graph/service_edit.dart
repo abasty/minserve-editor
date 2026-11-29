@@ -1966,3 +1966,72 @@ String resizeScreenItem(
   }
   return placeScreenItem(out, page, at, top, left);
 }
+
+/// La zone de saisie de [page] : `zonesaisie` (une ligne : `L`, `C`, `cols`) ou
+/// `zonemessage` (des lignes entières : `L`, `ligs`).
+({String kind, YamlMap table})? _inputZone(String text, String page) {
+  final entree = valueAt(text, ['pages', page, 'entree']);
+  if (entree is! YamlMap) return null;
+  for (final kind in ['zonesaisie', 'zonemessage']) {
+    final t = entree[kind];
+    if (t is YamlMap) return (kind: kind, table: t);
+  }
+  return null;
+}
+
+int _zoneInt(YamlMap table, String key) {
+  final v = table[key];
+  if (v is! int) {
+    throw EditException(
+      '« $key » n\'est pas écrit en nombre : modifiez-le dans le texte.',
+    );
+  }
+  return v;
+}
+
+/// Déplace la zone de saisie de [page] de [dRow] lignes et [dCol] colonnes.
+/// Une `zonemessage` n'a que sa ligne (elle fait toute la largeur) : [dCol] est
+/// sans effet. La zone reste dans l'écran.
+String moveInputZone(String text, String page, int dRow, int dCol) {
+  _requireValid(text);
+  final zone = _inputZone(text, page);
+  if (zone == null) {
+    throw EditException('Cette page n\'a pas de zone de saisie.');
+  }
+  final base = ['pages', page, 'entree', zone.kind];
+  final row = _zoneInt(zone.table, 'L');
+  if (zone.kind == 'zonemessage') {
+    final ligs = _zoneInt(zone.table, 'ligs');
+    return setValue(text, [...base, 'L'], (row + dRow).clamp(1, 24 - ligs + 1));
+  }
+  final col = _zoneInt(zone.table, 'C');
+  final cols = _zoneInt(zone.table, 'cols');
+  var out = setValue(text, [...base, 'L'], (row + dRow).clamp(0, 24));
+  out = setValue(out, [...base, 'C'], (col + dCol).clamp(1, 40 - cols + 1));
+  return out;
+}
+
+/// Change la taille de la zone de saisie de [page] : `cols` d'une `zonesaisie`
+/// de [dCols], `ligs` d'une `zonemessage` de [dLigs]. Au moins 1, dans l'écran.
+String resizeInputZone(String text, String page, int dLigs, int dCols) {
+  _requireValid(text);
+  final zone = _inputZone(text, page);
+  if (zone == null) {
+    throw EditException('Cette page n\'a pas de zone de saisie.');
+  }
+  final base = ['pages', page, 'entree', zone.kind];
+  final row = _zoneInt(zone.table, 'L');
+  if (zone.kind == 'zonemessage') {
+    final ligs = _zoneInt(zone.table, 'ligs');
+    return setValue(text, [
+      ...base,
+      'ligs',
+    ], (ligs + dLigs).clamp(1, 24 - row + 1));
+  }
+  final col = _zoneInt(zone.table, 'C');
+  final cols = _zoneInt(zone.table, 'cols');
+  return setValue(text, [
+    ...base,
+    'cols',
+  ], (cols + dCols).clamp(1, 40 - col + 1));
+}

@@ -5,6 +5,20 @@ import 'package:flutter/services.dart';
 import '../graph/service_edit.dart' show SizeAxes;
 import 'cell_origins.dart';
 
+/// Le « numéro d'élément » de la zone de saisie de la page : elle se choisit, se
+/// déplace et se redimensionne comme une instruction de l'écran.
+const kZoneItem = -1000;
+
+/// La zone de saisie sur l'écran : ses cases, et si elle peut aller de côté
+/// (une zone de message fait toute la largeur : seulement vers le haut et le bas).
+typedef ScreenZone = ({
+  int top,
+  int left,
+  int bottom,
+  int right,
+  bool sideways,
+});
+
 /// Colonnes et lignes de l'écran Minitel (la ligne 0 est celle du haut).
 const _columns = 40;
 const _rows = 25;
@@ -132,6 +146,7 @@ class ScreenPick extends StatefulWidget {
     this.addZone = false,
     this.onAdd,
     this.onDelete,
+    this.zone,
   });
 
   final CellOrigins origins;
@@ -168,6 +183,10 @@ class ScreenPick extends StatefulWidget {
 
   /// Suppr (ou Retour arrière) sur l'écran, quand un élément est choisi.
   final VoidCallback? onDelete;
+
+  /// La zone de saisie visible de la page, ou `null` : on la désigne comme un
+  /// élément, sous le numéro [kZoneItem], et elle recouvre ce qui est dessous.
+  final ScreenZone? zone;
 
   @override
   State<ScreenPick> createState() => _ScreenPickState();
@@ -217,10 +236,38 @@ class _ScreenPickState extends State<ScreenPick> {
     return size == null || size.isEmpty ? null : cellAt(position, size);
   }
 
+  /// Le numéro d'un élément de l'écran montré, avec ou sans le décalage ; la zone
+  /// de saisie garde le sien.
+  int _abs(int local) => local == kZoneItem ? local : local + widget.itemOffset;
+  int _local(int abs) => abs == kZoneItem ? abs : abs - widget.itemOffset;
+
+  /// L'élément (de l'écran montré, ou la zone de saisie) vu à la case.
+  int? _pick(int row, int col) {
+    final z = widget.zone;
+    if (z != null &&
+        row >= z.top &&
+        row <= z.bottom &&
+        col >= z.left &&
+        col <= z.right) {
+      return kZoneItem;
+    }
+    return widget.origins.pickAt(row, col);
+  }
+
   /// Les cases de l'élément [local] (numéro dans l'écran montré) : ce qu'il
   /// dessine seul sur un écran effacé, sinon ce qu'il a changé sur la page.
-  List<(int, int)> _cells(int local) =>
-      widget.origins.footprintOf(local) ?? widget.origins.cellsOf(local);
+  List<(int, int)> _cells(int local) {
+    final z = widget.zone;
+    if (local == kZoneItem) {
+      return z == null
+          ? const []
+          : [
+              for (var r = z.top; r <= z.bottom; r++)
+                for (var c = z.left; c <= z.right; c++) (r, c),
+            ];
+    }
+    return widget.origins.footprintOf(local) ?? widget.origins.cellsOf(local);
+  }
 
   /// Les côtés réglables de l'élément choisi, ou `null`.
   SizeAxes? get _axes {
@@ -234,7 +281,7 @@ class _ScreenPickState extends State<ScreenPick> {
   (int, int)? get _handle {
     final selected = widget.selected;
     if (selected == null || _axes == null) return null;
-    final cells = _cells(selected - widget.itemOffset);
+    final cells = _cells(_local(selected));
     if (cells.isEmpty) return null;
     return (
       cells.map((e) => e.$1).reduce((a, b) => a > b ? a : b),
@@ -267,9 +314,8 @@ class _ScreenPickState extends State<ScreenPick> {
       _resizing = true;
       return;
     }
-    final item = widget.origins.pickAt(cell.$1, cell.$2);
-    if (item != null &&
-        widget.canMove?.call(item + widget.itemOffset) == true) {
+    final item = _pick(cell.$1, cell.$2);
+    if (item != null && widget.canMove?.call(_abs(item)) == true) {
       _moving = item;
     }
   }
@@ -313,20 +359,21 @@ class _ScreenPickState extends State<ScreenPick> {
     if (dragged) {
       if (moving != null) {
         // Prendre un élément le choisit, puis il se déplace.
-        widget.onPick?.call(moving + widget.itemOffset);
+        final sideways = moving != kZoneItem || widget.zone?.sideways != false;
+        widget.onPick?.call(_abs(moving));
         widget.onMove?.call(
-          moving + widget.itemOffset,
+          _abs(moving),
           dRow,
-          dCol,
-          widget.origins.anchorOf(moving),
+          sideways ? dCol : 0,
+          moving == kZoneItem ? null : widget.origins.anchorOf(moving),
         );
       }
       return;
     }
     // Un clic.
-    final item = widget.origins.pickAt(to.$1, to.$2);
+    final item = _pick(to.$1, to.$2);
     if (item != null) {
-      widget.onPick?.call(item + widget.itemOffset);
+      widget.onPick?.call(_abs(item));
     } else {
       widget.onPickNone?.call();
     }
@@ -358,7 +405,7 @@ class _ScreenPickState extends State<ScreenPick> {
     if (_resizing) {
       final selected = widget.selected, axes = _axes;
       if (selected == null || axes == null) return const [];
-      final cells = _cells(selected - widget.itemOffset);
+      final cells = _cells(_local(selected));
       if (cells.isEmpty) return const [];
       final top = cells.map((e) => e.$1).reduce((a, b) => a < b ? a : b);
       final left = cells.map((e) => e.$2).reduce((a, b) => a < b ? a : b);
@@ -377,10 +424,11 @@ class _ScreenPickState extends State<ScreenPick> {
     }
     final moving = _moving;
     if (moving == null) return const [];
+    final dc = moving == kZoneItem && widget.zone?.sideways == false ? 0 : dCol;
     return [
       for (final (r, c) in _cells(moving))
-        if (r + dRow >= 0 && r + dRow < 25 && c + dCol >= 1 && c + dCol <= 40)
-          (r + dRow, c + dCol),
+        if (r + dRow >= 0 && r + dRow < 25 && c + dc >= 1 && c + dc <= 40)
+          (r + dRow, c + dc),
     ];
   }
 
@@ -388,7 +436,7 @@ class _ScreenPickState extends State<ScreenPick> {
     final size = context.size;
     if (size == null || size.isEmpty) return null;
     final (row, col) = cellAt(position, size);
-    return widget.origins.pickAt(row, col);
+    return _pick(row, col);
   }
 
   void _moved(Offset position) {
@@ -420,7 +468,7 @@ class _ScreenPickState extends State<ScreenPick> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final selected = widget.selected;
-    final local = selected == null ? null : selected - widget.itemOffset;
+    final local = selected == null ? null : _local(selected);
     return MouseRegion(
       cursor: widget.adding
           ? SystemMouseCursors.precise

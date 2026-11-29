@@ -8,6 +8,7 @@ void main() {
   macroTests();
   resizeTests();
   addAtTests();
+  zoneTests();
   test('quelles instructions se placent', () {
     for (final n in [
       'position',
@@ -504,5 +505,63 @@ pages:
       macro: macro,
     );
     expect(r.text, contains('- macro: [barre, 7, 3, 9]'));
+  });
+}
+
+/// Déplacer et redimensionner la zone de saisie.
+void zoneTests() {
+  const field = r'''
+debut: a
+pages:
+  a:
+    ecran: [efface]
+    entree:
+      zonesaisie: {L: 20, C: 15, cols: 6, encre: rouge}
+      validation: [envoi]
+    action:
+      saisies:
+        - {touche: envoi, suivant: a}
+''';
+  final message = field.replaceFirst(
+    'zonesaisie: {L: 20, C: 15, cols: 6, encre: rouge}',
+    'zonemessage: {L: 10, ligs: 4}',
+  );
+
+  test('déplacer une zone de saisie : ligne et colonne, dans l\'écran', () {
+    final t = moveInputZone(field, 'a', -2, 3);
+    expect(t, contains('zonesaisie: {L: 18, C: 18, cols: 6, encre: rouge}'));
+    final far = moveInputZone(field, 'a', 100, 100);
+    expect(far, contains('L: 24, C: 35, cols: 6'));
+    final near = moveInputZone(field, 'a', -100, -100);
+    expect(near, contains('L: 0, C: 1, cols: 6'));
+  });
+
+  test('déplacer une zone de message : la ligne seulement', () {
+    final t = moveInputZone(message, 'a', 3, 9);
+    expect(t, contains('zonemessage: {L: 13, ligs: 4}'));
+    expect(moveInputZone(message, 'a', 100, 0), contains('L: 21, ligs: 4'));
+  });
+
+  test('redimensionner : cols d\'une saisie, ligs d\'un message', () {
+    expect(
+      resizeInputZone(field, 'a', 5, 2),
+      contains('{L: 20, C: 15, cols: 8, encre: rouge}'),
+    );
+    expect(resizeInputZone(field, 'a', 0, 100), contains('cols: 26'));
+    expect(resizeInputZone(field, 'a', 0, -100), contains('cols: 1,'));
+    expect(
+      resizeInputZone(message, 'a', 2, 9),
+      contains('zonemessage: {L: 10, ligs: 6}'),
+    );
+    expect(resizeInputZone(message, 'a', 100, 0), contains('ligs: 15'));
+  });
+
+  test('une page sans zone : refusé', () {
+    const none = 'debut: a\npages:\n  a:\n    ecran: [efface]\n';
+    expect(() => moveInputZone(none, 'a', 1, 1), throwsA(isA<EditException>()));
+    expect(
+      () => resizeInputZone(none, 'a', 1, 1),
+      throwsA(isA<EditException>()),
+    );
   });
 }

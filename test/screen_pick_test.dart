@@ -523,6 +523,73 @@ pages:
       expect(enabled(), false);
     });
 
+    const withZone = r'''
+debut: a
+pages:
+  a:
+    ecran: [efface]
+    entree:
+      zonesaisie: {L: 20, C: 15, cols: 6}
+      validation: [envoi]
+    action:
+      saisies:
+        - {touche: envoi, suivant: a}
+''';
+
+    testWidgets('la zone de saisie : choisie, déplacée, redimensionnée', (
+      tester,
+    ) async {
+      await openWith(tester, withZone);
+      await tester.tapAt(cell(tester, 20, 17));
+      await tester.pumpAndSettle();
+      // On passe à l'onglet Saisie, la zone est choisie et a sa poignée.
+      expect(find.byKey(const Key('input-cols-a')), findsOneWidget);
+      expect(painter(tester).selected, [
+        for (var c = 15; c <= 20; c++) (20, c),
+      ]);
+      expect(painter(tester).handle, (20, 20));
+      await dragCells(tester, 20, 17, -2, 3);
+      expect(codeText(tester), contains('zonesaisie: {L: 18, C: 18, cols: 6}'));
+      expect(painter(tester).handle, (18, 23));
+      await dragCells(tester, 18, 23, 0, 2);
+      expect(codeText(tester), contains('{L: 18, C: 18, cols: 8}'));
+      // Toucher à côté ne choisit plus rien.
+      await tester.tapAt(cell(tester, 5, 5));
+      await tester.pumpAndSettle();
+      expect(painter(tester).selected, isEmpty);
+    });
+
+    testWidgets('une zone à curseur invisible se voit et se choisit encore', (
+      tester,
+    ) async {
+      await openWith(
+        tester,
+        withZone.replaceFirst('cols: 6}', 'cols: 6, curseur: invisible}'),
+      );
+      await tester.tapAt(cell(tester, 20, 17));
+      await tester.pumpAndSettle();
+      expect(painter(tester).handle, (20, 20));
+    });
+
+    testWidgets('une zone de message : seulement vers le haut ou le bas', (
+      tester,
+    ) async {
+      await openWith(
+        tester,
+        withZone.replaceFirst(
+          'zonesaisie: {L: 20, C: 15, cols: 6}',
+          'zonemessage: {L: 10, ligs: 4}',
+        ),
+      );
+      await tester.tapAt(cell(tester, 11, 7));
+      await tester.pumpAndSettle();
+      expect(painter(tester).handle, (13, 40));
+      await dragCells(tester, 11, 7, 3, 5);
+      expect(codeText(tester), contains('zonemessage: {L: 13, ligs: 4}'));
+      await dragCells(tester, 16, 40, 2, -9);
+      expect(codeText(tester), contains('zonemessage: {L: 13, ligs: 6}'));
+    });
+
     testWidgets('annuler l\'ajout : le même bouton', (tester) async {
       await openPage(tester);
       await tester.tap(find.byKey(const Key('add-instruction')));
