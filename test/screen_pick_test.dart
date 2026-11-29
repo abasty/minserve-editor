@@ -410,6 +410,98 @@ pages:
       expect(codeText(tester), contains('- macro: [barre, 15, 12]'));
     });
 
+    testWidgets(
+      'ajouter un rectangle : choisi dans la liste, zone à la souris',
+      (tester) async {
+        await openPage(tester);
+        await tester.tap(find.byKey(const Key('add-instruction')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('instruction-rectangle')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('preview-hint')), findsOneWidget);
+        await dragCells(tester, 14, 6, 3, 9); // de (14,6) à (17,15)
+        expect(
+          codeText(tester),
+          contains(
+            '      - position: {L: 3, C: 5}\n'
+            '      - ecrit: "Bonjour"\n'
+            '      - position: {L: 10, C: 1}\n',
+          ),
+        );
+        expect(
+          codeText(tester),
+          contains('rectangle: {L: 14, C: 6, cols: 10, ligs: 4, fond: blanc}'),
+        );
+        // Le rectangle est choisi, le mode est fini.
+        expect(find.byKey(const Key('preview-hint')), findsNothing);
+        expect(painter(tester).handle, (17, 15));
+      },
+    );
+
+    testWidgets('ajouter un texte : un clic place sa position', (tester) async {
+      await openPage(tester);
+      await tester.tap(find.byKey(const Key('add-instruction')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('instruction-ecrit')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(cell(tester, 12, 20));
+      await tester.pumpAndSettle();
+      expect(
+        codeText(tester),
+        contains('      - position: {L: 12, C: 20}\n      - ecrit: "Texte"'),
+      );
+    });
+
+    testWidgets(
+      'ajouter : une instruction sans place s\'ajoute tout de suite',
+      (tester) async {
+        await openPage(tester);
+        await tester.tap(find.byKey(const Key('add-instruction')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('instruction-efface')));
+        await tester.pumpAndSettle();
+        expect(
+          codeText(tester),
+          contains('      - ecrit: "Fin"\n      - efface'),
+        );
+        expect(find.byKey(const Key('preview-hint')), findsNothing);
+      },
+    );
+
+    testWidgets('ajouter un minget qui se place : directement sa zone', (
+      tester,
+    ) async {
+      await openWith(tester, sized);
+      await tester.tap(find.byKey(const Key('add-instruction')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('instruction-filter')),
+        'barre',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('instruction-macro-barre')));
+      await tester.pumpAndSettle();
+      // Pas de dialogue d'arguments : on désigne tout de suite la zone.
+      expect(find.byKey(const Key('preview-hint')), findsOneWidget);
+      await dragCells(tester, 10, 4, 0, 5); // L = 10, 6 colonnes
+      expect(codeText(tester), contains('- macro: [barre, 10, 6]'));
+      expect(find.byKey(const Key('preview-hint')), findsNothing);
+    });
+
+    testWidgets('annuler l\'ajout : le même bouton', (tester) async {
+      await openPage(tester);
+      await tester.tap(find.byKey(const Key('add-instruction')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('instruction-rectangle')));
+      await tester.pumpAndSettle();
+      final before = codeText(tester);
+      await tester.tap(find.byKey(const Key('add-instruction')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('preview-hint')), findsNothing);
+      await dragCells(tester, 14, 6, 3, 9); // choisit ou rien, ne dessine pas
+      expect(codeText(tester), before);
+    });
+
     testWidgets('sans toucher la poignée, glisser déplace toujours', (
       tester,
     ) async {

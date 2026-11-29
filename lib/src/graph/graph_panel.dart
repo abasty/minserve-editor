@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:minserve_core/minserve_core.dart'
-    show Service, ServiceException;
+    show MacroDefinition, Service, ServiceException;
 
 import '../split_handle.dart';
 import 'graph_dialogs.dart';
@@ -11,6 +11,7 @@ import '../preview/test_data.dart';
 import '../assets.dart';
 import 'assets_panel.dart';
 import 'library.dart';
+import 'macro_call.dart';
 import 'minget_panel.dart';
 import 'page_forms.dart';
 import 'screen_form.dart';
@@ -104,6 +105,10 @@ class _GraphPanelState extends State<GraphPanel> {
   /// la page entière, l'écran jusqu'à elle, ou elle seule.
   int? _instr;
   _Scope _scope = _Scope.page;
+
+  /// Une instruction qu'on ajoute et dont on attend la place, à désigner sur
+  /// l'aperçu.
+  _PendingAdd? _adding;
   final Map<String, String> _testVars = {};
 
   /// Le dernier clic sur un nœud, pour reconnaître le double clic sans
@@ -206,6 +211,7 @@ class _GraphPanelState extends State<GraphPanel> {
       if (_mode == _View.page && name != null && name != _open) {
         _open = name;
         _instr = null;
+        _adding = null;
       }
     });
     if (center && name != null && _mode != _View.page) _center(name);
@@ -216,6 +222,7 @@ class _GraphPanelState extends State<GraphPanel> {
     _open = name;
     _mode = _View.page;
     _instr = null;
+    _adding = null;
   });
 
   /// Montre le graphe, centré sur la page qu'on quitte s'il y en avait une.
@@ -471,6 +478,7 @@ class _GraphPanelState extends State<GraphPanel> {
               _selected = page;
               _open = page;
               _instr = null;
+              _adding = null;
               _tab = _PageTab.screen;
             }),
             color: _previewColor,
@@ -488,6 +496,7 @@ class _GraphPanelState extends State<GraphPanel> {
               _selected = page;
               _open = page;
               _instr = null;
+              _adding = null;
               _tab = _PageTab.screen;
             }),
             editing: widget.editing,
@@ -672,6 +681,15 @@ class _GraphPanelState extends State<GraphPanel> {
       resizeAxes: (item) =>
           item >= 0 && item < sizes.length ? sizes[item] : null,
       onResize: (item, dLigs, dCols) => _resizeItem(name, item, dLigs, dCols),
+      adding: _adding != null && _tab == _PageTab.screen,
+      addZone: _adding?.sized ?? false,
+      onAdd: (r1, c1, r2, c2) => _addOnPreview(name, r1, c1, r2, c2),
+      hint: _adding != null && _tab == _PageTab.screen
+          ? (_adding!.sized
+                ? 'Glissez sur l\'écran pour désigner la zone de '
+                      '« ${_adding!.label} » (un simple clic garde sa taille).'
+                : 'Cliquez sur l\'écran pour placer « ${_adding!.label} ».')
+          : null,
       selectedItem: _tab == _PageTab.screen ? at : null,
       itemOffset: partial && notice == null && _scope == _Scope.only ? at : 0,
     );
@@ -685,6 +703,122 @@ class _GraphPanelState extends State<GraphPanel> {
           widget.service?.macros[macroCallName(item.text) ?? ''],
         )
       : canPlaceScreenItem(item.name);
+
+  /// « Ajouter une instruction » : on choisit l'instruction dans la liste, puis,
+  /// si elle se place sur l'écran, on désigne sa place (et sa taille) sur
+  /// l'aperçu. Une instruction sans place s'ajoute tout de suite.
+  Future<void> _addInstruction(String page) async {
+    final service = widget.service;
+    if (widget.editing == null || service == null) return;
+    final picked = await askInstruction(
+      context,
+      macros: service.macros,
+      library: _library,
+    );
+    if (picked == null || !mounted) return;
+    var item = picked.text;
+    final macro = picked.macro;
+    if (macro != null) {
+      // Un minget qui se place s'ajoute avec ses valeurs par défaut : sa place et
+      // sa taille se désignent sur l'aperçu, le reste se règle après dans le
+      // formulaire. Les autres demandent leurs arguments.
+      final args = macro.arity == 0 || canPlaceMacroCall(macro)
+          ? defaultMingetArgs(macro)
+          : await askMacroCall(context, macro);
+      if (args == null || !mounted) return;
+      item = macroCallText(macro, args);
+    }
+    if (item == null) return;
+    final kind = item.split(':').first.trim();
+    final placeable = macro != null
+        ? canPlaceMacroCall(macro)
+        : canPlaceScreenItem(kind);
+    final sized = macro != null
+        ? macroSizeAxes(macro) != null
+        : (kind == 'rectangle' || kind == 'paragraphe');
+    final pending = _PendingAdd(
+      text: item,
+      label: macro?.name ?? kind,
+      macro: macro,
+      library: picked.library,
+      sized: sized,
+    );
+    if (!placeable) {
+      _commitAdd(page, pending);
+      return;
+    }
+    // L'instruction est choisie : on lui désigne une place sur l'aperçu.
+    setState(() {
+      _tab = _PageTab.screen;
+      _adding = pending;
+    });
+  }
+
+  /// La place désignée sur l'aperçu pour l'instruction en attente.
+  void _addOnPreview(String page, int r1, int c1, int r2, int c2) {
+    final pending = _adding;
+    if (pending == null) return;
+    final top = min(r1, r2).clamp(1, 24);
+    final bottom = max(r1, r2).clamp(1, 24);
+    final dragged = r1 != r2 || c1 != c2;
+    _commitAdd(
+      page,
+      pending,
+      top: top,
+      left: min(c1, c2),
+      height: bottom - top + 1,
+      width: (c1 - c2).abs() + 1,
+      sized: dragged,
+    );
+  }
+
+  /// Écrit l'instruction [pending] dans l'écran de [page], après l'instruction
+  /// choisie (à la fin sinon) ; posée en ([top], [left]) si elle a une place, et
+  /// à la taille de la zone si [sized].
+  void _commitAdd(
+    String page,
+    _PendingAdd pending, {
+    int? top,
+    int? left,
+    int height = 1,
+    int width = 1,
+    bool sized = false,
+  }) {
+    final editing = widget.editing;
+    if (editing == null) return;
+    var index = 0;
+    final done = editing.apply((t) {
+      final chosen = _instrIn(page);
+      final at = chosen == null ? screenItems(t, page).length : chosen + 1;
+      final lib = pending.library;
+      var out = lib == null ? t : addLibraryMacro(t, lib.name, lib.block);
+      if (top == null || left == null) {
+        index = at;
+        return insertScreenItem(out, page, at, pending.text);
+      }
+      final r = addScreenItemAt(
+        out,
+        page,
+        at,
+        pending.text,
+        top: top,
+        left: left,
+        height: height,
+        width: width,
+        sized: sized,
+        macro: pending.macro,
+      );
+      index = r.index;
+      return r.text;
+    });
+    if (done) {
+      setState(() {
+        _instr = index;
+        _adding = null;
+        _tab = _PageTab.screen;
+      });
+    }
+  }
 
   /// La poignée de l'élément [item] a été glissée : [dLigs] lignes et [dCols]
   /// colonnes de plus.
@@ -793,6 +927,21 @@ class _GraphPanelState extends State<GraphPanel> {
                   ),
               ],
             ),
+          ),
+          IconButton(
+            key: const Key('add-instruction'),
+            tooltip: _adding != null
+                ? 'Annuler l\'ajout'
+                : 'Ajouter une instruction : on la choisit, puis on désigne '
+                      'sa place sur l\'écran',
+            isSelected: _adding != null,
+            icon: const Icon(Icons.add_box_outlined),
+            selectedIcon: const Icon(Icons.add_box),
+            onPressed: widget.editing == null
+                ? null
+                : (_adding != null
+                      ? () => setState(() => _adding = null)
+                      : () => _addInstruction(name)),
           ),
           IconButton(
             key: const Key('test-data-toggle'),
@@ -1102,6 +1251,7 @@ class _GraphPanelState extends State<GraphPanel> {
                     selected: {tab},
                     onSelectionChanged: (v) => setState(() {
                       _tab = v.single;
+                      if (_tab != _PageTab.screen) _adding = null;
                     }),
                   ),
                 ),
@@ -1433,4 +1583,28 @@ class _EdgesPainter extends CustomPainter {
       old.selected != selected ||
       old.hideBack != hideBack ||
       old.scheme != scheme;
+}
+
+/// Une instruction à ajouter, en attente de sa place sur l'aperçu.
+class _PendingAdd {
+  const _PendingAdd({
+    required this.text,
+    required this.label,
+    required this.sized,
+    this.macro,
+    this.library,
+  });
+
+  /// L'instruction écrite (avec ses valeurs par défaut).
+  final String text;
+
+  /// Son nom, pour le dire à l'utilisateur.
+  final String label;
+
+  /// Elle a une taille qu'on peut désigner en glissant.
+  final bool sized;
+  final MacroDefinition? macro;
+
+  /// Le modèle de la bibliothèque à copier dans le service avec l'appel.
+  final LibraryMinget? library;
 }

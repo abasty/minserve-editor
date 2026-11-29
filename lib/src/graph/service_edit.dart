@@ -1845,7 +1845,12 @@ SizeAxes? screenItemSizeAxes(ScreenItem item, MacroDefinition? macro) {
   if (item.name == 'rectangle' || item.name == 'paragraphe') {
     return (ligs: true, cols: true);
   }
-  if (item.name != 'macro') return null;
+  return item.name == 'macro' ? macroSizeAxes(macro) : null;
+}
+
+/// Les côtés qu'on peut régler pour un appel de [macro] : ceux de ses paramètres
+/// entiers `ligs` et `cols`, ou `null` si elle n'en a aucun.
+SizeAxes? macroSizeAxes(MacroDefinition? macro) {
   final p = _macroSizeParams(macro);
   return p.ligs == null && p.cols == null
       ? null
@@ -1856,13 +1861,16 @@ SizeAxes? screenItemSizeAxes(ScreenItem item, MacroDefinition? macro) {
 /// lignes et [dCols] colonnes (`rectangle`, `paragraphe`, ou appel de macro à
 /// paramètres `ligs` et `cols`). La taille reste dans l'écran (au moins 1) et dans
 /// les bornes des paramètres de la macro ; un côté qu'elle n'a pas est laissé.
+/// [ligs] et [cols], s'ils sont donnés, fixent la taille au lieu de l'écart.
 String resizeScreenItem(
   String text,
   String page,
   int index,
   int dLigs,
-  int dCols,
-) {
+  int dCols, {
+  int? ligs,
+  int? cols,
+}) {
   _requireValid(text);
   final items = screenItems(text, page);
   if (index < 0 || index >= items.length) {
@@ -1881,8 +1889,8 @@ String resizeScreenItem(
       );
     }
     final args = _callArgs(macro, call);
-    _putInt(macro, args, size.ligs, null, dLigs);
-    _putInt(macro, args, size.cols, null, dCols);
+    _putInt(macro, args, size.ligs, ligs, dLigs);
+    _putInt(macro, args, size.cols, cols, dCols);
     return replaceScreenItem(text, page, index, macroCallText(macro, args));
   }
   if (name != 'rectangle' && name != 'paragraphe') {
@@ -1905,15 +1913,56 @@ String resizeScreenItem(
   }
 
   final row = table['L'], col = table['C'];
-  final ligs = (number('ligs') + dLigs).clamp(
+  final newLigs = (ligs ?? number('ligs') + dLigs).clamp(
     1,
     row is int ? 24 - row + 1 : 24,
   );
-  final cols = (number('cols') + dCols).clamp(
+  final newCols = (cols ?? number('cols') + dCols).clamp(
     1,
     col is int ? 40 - col + 1 : 40,
   );
-  var out = setScreenParam(text, page, index, name, 'ligs', ligs);
-  out = setScreenParam(out, page, index, name, 'cols', cols);
+  var out = setScreenParam(text, page, index, name, 'ligs', newLigs);
+  out = setScreenParam(out, page, index, name, 'cols', newCols);
   return out;
+}
+
+/// Ajoute l'instruction écrite [item] à la place [at] de l'écran de [page], posée
+/// sur la zone de l'écran qu'on a désignée : son coin en haut à gauche est en
+/// ([top], [left]) et, si [sized] et qu'elle a une taille (`rectangle`,
+/// `paragraphe`, appel de [macro] à paramètres `ligs` ou `cols`), elle prend celle
+/// de la zone, de [height] lignes sur [width] colonnes. Sinon elle garde sa taille
+/// par défaut.
+///
+/// Rend le nouveau texte et la place de l'instruction (une `position` ajoutée
+/// avant un texte la décale d'un cran).
+({String text, int index}) addScreenItemAt(
+  String text,
+  String page,
+  int at,
+  String item, {
+  required int top,
+  required int left,
+  int height = 1,
+  int width = 1,
+  bool sized = false,
+  MacroDefinition? macro,
+}) {
+  var out = insertScreenItem(text, page, at, item);
+  if (sized) {
+    final inserted = screenItems(out, page)[at];
+    final axes = screenItemSizeAxes(inserted, macro);
+    if (axes != null) {
+      // La taille d'abord : à la place d'origine, elle tient toujours dans l'écran.
+      out = resizeScreenItem(
+        out,
+        page,
+        at,
+        0,
+        0,
+        ligs: axes.ligs ? height : null,
+        cols: axes.cols ? width : null,
+      );
+    }
+  }
+  return placeScreenItem(out, page, at, top, left);
 }

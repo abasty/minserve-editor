@@ -7,6 +7,7 @@ String page(String ecran) => 'debut: a\npages:\n  a:\n    ecran:\n$ecran';
 void main() {
   macroTests();
   resizeTests();
+  addAtTests();
   test('quelles instructions se placent', () {
     for (final n in [
       'position',
@@ -425,5 +426,83 @@ pages:
         throwsA(isA<EditException>()),
       );
     }
+  });
+}
+
+/// Ajouter une instruction posée sur une zone désignée.
+void addAtTests() {
+  const base = r'''
+debut: a
+macros:
+  barre:
+    parametres:
+      - {nom: L, type: entier, defaut: 2}
+      - {nom: C, type: entier, defaut: 2}
+      - {nom: cols, type: entier, defaut: 4, min: 2, max: 12}
+    ecran:
+      - rectangle: {L: $1, C: $2, cols: $3, ligs: 1, fond: rouge}
+pages:
+  a:
+    ecran:
+      - efface
+''';
+  Service svc() => Service.parseString(base);
+
+  test('un rectangle : posé et à la taille de la zone', () {
+    final r = addScreenItemAt(
+      base,
+      'a',
+      1,
+      'rectangle: {L: 1, C: 1, cols: 10, ligs: 1, fond: blanc}',
+      top: 5,
+      left: 8,
+      height: 3,
+      width: 12,
+      sized: true,
+    );
+    expect(r.index, 1);
+    expect(
+      r.text,
+      contains('rectangle: {L: 5, C: 8, cols: 12, ligs: 3, fond: blanc}'),
+    );
+  });
+
+  test('un clic (sized faux) : la taille par défaut est gardée', () {
+    final r = addScreenItemAt(
+      base,
+      'a',
+      1,
+      'rectangle: {L: 1, C: 1, cols: 10, ligs: 1, fond: blanc}',
+      top: 5,
+      left: 8,
+    );
+    expect(r.text, contains('{L: 5, C: 8, cols: 10, ligs: 1, fond: blanc}'));
+  });
+
+  test('un texte : une position est ajoutée avant lui', () {
+    final r = addScreenItemAt(base, 'a', 1, 'ecrit: "Texte"', top: 4, left: 6);
+    expect(r.index, 2);
+    expect(
+      r.text,
+      contains(
+        '      - efface\n      - position: {L: 4, C: 6}\n      - ecrit: "Texte"',
+      ),
+    );
+  });
+
+  test('un appel de macro : L, C et la largeur', () {
+    final macro = svc().macros['barre'];
+    final r = addScreenItemAt(
+      base,
+      'a',
+      1,
+      'macro: [barre]',
+      top: 7,
+      left: 3,
+      width: 9,
+      sized: true,
+      macro: macro,
+    );
+    expect(r.text, contains('- macro: [barre, 7, 3, 9]'));
   });
 }

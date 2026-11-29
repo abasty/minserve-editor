@@ -127,6 +127,9 @@ class ScreenPick extends StatefulWidget {
     this.onMove,
     this.resizeAxes,
     this.onResize,
+    this.adding = false,
+    this.addZone = false,
+    this.onAdd,
   });
 
   final CellOrigins origins;
@@ -153,6 +156,14 @@ class ScreenPick extends StatefulWidget {
   final SizeAxes? Function(int item)? resizeAxes;
   final void Function(int item, int dLigs, int dCols)? onResize;
 
+  /// Vrai pour désigner une place sur l'écran, pour une instruction à ajouter :
+  /// le pointeur montre la case visée (en vert), et [onAdd] reçoit, au relâché,
+  /// la case de départ et celle d'arrivée `(ligne, colonne)` chacune. Avec
+  /// [addZone], glisser montre le rectangle désigné ; sinon c'est une seule case.
+  final bool adding;
+  final bool addZone;
+  final void Function(int row1, int col1, int row2, int col2)? onAdd;
+
   @override
   State<ScreenPick> createState() => _ScreenPickState();
 }
@@ -160,6 +171,9 @@ class ScreenPick extends StatefulWidget {
 class _ScreenPickState extends State<ScreenPick> {
   /// L'élément sous le pointeur (numéro dans l'écran montré, sans le décalage).
   int? _hover;
+
+  /// La case visée quand on désigne une place ([adding]).
+  (int, int)? _target;
 
   /// Un glisser en cours : sa case de départ et la case actuelle, et l'élément
   /// qu'on déplace (`null` si c'est la poignée qu'on tire).
@@ -196,7 +210,7 @@ class _ScreenPickState extends State<ScreenPick> {
   /// Les côtés réglables de l'élément choisi, ou `null`.
   SizeAxes? get _axes {
     final selected = widget.selected;
-    if (selected == null) return null;
+    if (selected == null || widget.adding) return null;
     return widget.resizeAxes?.call(selected);
   }
 
@@ -232,6 +246,7 @@ class _ScreenPickState extends State<ScreenPick> {
     _from = cell;
     _to = cell;
     _moving = null;
+    if (widget.adding) return;
     if (_onHandle(e.localPosition)) {
       _resizing = true;
       return;
@@ -257,6 +272,15 @@ class _ScreenPickState extends State<ScreenPick> {
     final resizing = _resizing, wasDown = _down;
     setState(_endDrag);
     if (!wasDown || from == null || to == null) return;
+    if (widget.adding) {
+      widget.onAdd?.call(
+        from.$1,
+        from.$2,
+        widget.addZone ? to.$1 : from.$1,
+        widget.addZone ? to.$2 : from.$2,
+      );
+      return;
+    }
     final dRow = to.$1 - from.$1, dCol = to.$2 - from.$2;
     final dragged = dRow != 0 || dCol != 0;
     if (resizing) {
@@ -296,8 +320,25 @@ class _ScreenPickState extends State<ScreenPick> {
   /// nouvelle taille.
   List<(int, int)> get _ghost {
     final from = _from, to = _to;
-    if (!_down || from == null || to == null || from == to) return const [];
+    if (!_down || from == null || to == null) return const [];
+    if (from == to && !widget.adding) return const [];
     final dRow = to.$1 - from.$1, dCol = to.$2 - from.$2;
+    if (widget.adding) {
+      if (!widget.addZone) return const [];
+      return [
+        for (
+          var r = from.$1 < to.$1 ? from.$1 : to.$1;
+          r <= (from.$1 < to.$1 ? to.$1 : from.$1);
+          r++
+        )
+          for (
+            var c = from.$2 < to.$2 ? from.$2 : to.$2;
+            c <= (from.$2 < to.$2 ? to.$2 : from.$2);
+            c++
+          )
+            (r, c),
+      ];
+    }
     if (_resizing) {
       final selected = widget.selected, axes = _axes;
       if (selected == null || axes == null) return const [];
@@ -335,6 +376,13 @@ class _ScreenPickState extends State<ScreenPick> {
   }
 
   void _moved(Offset position) {
+    if (widget.adding) {
+      final size = context.size;
+      if (size == null || size.isEmpty) return;
+      final cell = cellAt(position, size);
+      if (cell != _target) setState(() => _target = cell);
+      return;
+    }
     final over = _onHandle(position);
     if (over != _overHandle) setState(() => _overHandle = over);
     final item = _itemAt(position);
@@ -358,14 +406,19 @@ class _ScreenPickState extends State<ScreenPick> {
     final selected = widget.selected;
     final local = selected == null ? null : selected - widget.itemOffset;
     return MouseRegion(
-      cursor: _resizing || _overHandle
-          ? _resizeCursor
-          : (_hover == null ? MouseCursor.defer : SystemMouseCursors.click),
+      cursor: widget.adding
+          ? SystemMouseCursors.precise
+          : (_resizing || _overHandle
+                ? _resizeCursor
+                : (_hover == null
+                      ? MouseCursor.defer
+                      : SystemMouseCursors.click)),
       onHover: (e) => _moved(e.localPosition),
       onExit: (_) {
-        if (_hover != null || _overHandle) {
+        if (_hover != null || _target != null || _overHandle) {
           setState(() {
             _hover = null;
+            _target = null;
             _overHandle = false;
           });
         }
@@ -380,12 +433,14 @@ class _ScreenPickState extends State<ScreenPick> {
         child: CustomPaint(
           key: const Key('screen-highlight'),
           foregroundPainter: ScreenHighlightPainter(
-            hovered: _hover == null ? const [] : _cells(_hover!),
+            hovered: widget.adding
+                ? (_down ? const [] : [?_target])
+                : (_hover == null ? const [] : _cells(_hover!)),
             selected: local == null ? const [] : _cells(local),
             ghost: _ghost,
             handle: _handle,
             ghostColor: Colors.green.shade600,
-            hoverColor: scheme.primary,
+            hoverColor: widget.adding ? Colors.green.shade600 : scheme.primary,
             selectedColor: Colors.amber.shade700,
           ),
           child: widget.child,

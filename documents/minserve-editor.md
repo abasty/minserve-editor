@@ -533,8 +533,14 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        élément qui ne se rend pas seul (texte sans `position`, `si`) garde les cases qu'il a changées sur la page. Le survol et
        le clic suivent la même empreinte (`CellOrigins.pickAt` : le dernier élément dont l'empreinte couvre la case) ; la tirer ajoute l'écart en lignes et colonnes (`resizeScreenItem`, `screenItemSizeAxes`), la taille restant
        d'au moins 1, dans l'écran et dans les `min`/`max` des paramètres de la macro ; une macro qui n'a que `cols`
-       ne change que de largeur. L'outil « Rectangle » (dessiner au glisser) a été retiré : un rectangle
-       s'ajoute comme les autres instructions, et se règle par sa poignée. Chaque opération est un « défaire ».
+       ne change que de largeur. **Ajouter** : le bouton « Ajouter une instruction » (à droite de la barre
+       de la page, onglet Écran) ouvre la même liste que le formulaire (instructions, mingets du service,
+       modèles de la bibliothèque), demande les arguments d'un minget, puis, si l'instruction se place
+       (`position`, texte, `rectangle`, `paragraphe`, appel de macro à paramètre `L`...), laisse désigner sa
+       place sur l'aperçu : un clic place le coin, un glisser désigne aussi la taille (`ligs`, `cols`) pour
+       celles qui en ont une (`addScreenItemAt`). L'instruction est ajoutée après l'instruction choisie (à la
+       fin sinon), puis choisie ; un texte reçoit sa `position`. Une instruction sans place s'ajoute tout de
+       suite. Le même bouton annule l'attente. L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
        Une taille que le serveur refuse est refusée avec son message, texte inchangé.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais

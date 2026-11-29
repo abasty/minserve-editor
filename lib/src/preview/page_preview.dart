@@ -134,6 +134,10 @@ class PagePreview extends StatelessWidget {
     this.onMove,
     this.resizeAxes,
     this.onResize,
+    this.adding = false,
+    this.addZone = false,
+    this.onAdd,
+    this.hint,
   });
 
   final Service service;
@@ -177,6 +181,14 @@ class PagePreview extends StatelessWidget {
   final SizeAxes? Function(int item)? resizeAxes;
   final void Function(int item, int dLigs, int dCols)? onResize;
 
+  /// Désigner une place pour une instruction à ajouter (voir `ScreenPick`).
+  final bool adding;
+  final bool addZone;
+  final void Function(int row1, int col1, int row2, int col2)? onAdd;
+
+  /// Une phrase sous l'écran (ce que fait le prochain clic).
+  final String? hint;
+
   /// À ajouter aux numéros d'éléments de l'écran montré : quand il ne montre
   /// qu'un morceau de la page, ses éléments sont renumérotés.
   final int itemOffset;
@@ -216,6 +228,14 @@ class PagePreview extends StatelessWidget {
             caption!,
             key: const Key('preview-caption'),
             style: theme.textTheme.labelLarge,
+          ),
+        if (hint != null)
+          Text(
+            hint!,
+            key: const Key('preview-hint'),
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
           ),
         if (notice != null)
           Text(
@@ -269,7 +289,7 @@ class PagePreview extends StatelessWidget {
             // Toucher le fond autour de l'écran : on ne choisit plus rien.
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: onPickNone,
+              onTap: adding ? null : onPickNone,
               child: Container(
                 key: const Key('preview-screen'),
                 color: Colors.black,
@@ -289,6 +309,9 @@ class PagePreview extends StatelessWidget {
                           onMove: onMove,
                           resizeAxes: resizeAxes,
                           onResize: onResize,
+                          adding: adding,
+                          addZone: addZone,
+                          onAdd: onAdd,
                           child: screen,
                         ),
                       ),
