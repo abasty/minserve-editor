@@ -127,6 +127,7 @@ class PagePreview extends StatelessWidget {
     this.notice,
     this.inputZone = true,
     this.onPickItem,
+    this.onPickNone,
     this.selectedItem,
     this.itemOffset = 0,
     this.placing = false,
@@ -165,6 +166,9 @@ class PagePreview extends StatelessWidget {
   /// écrit la case touchée, et le survol le colore. `null` : l'écran n'est pas
   /// sensible au pointeur.
   final ValueChanged<int>? onPickItem;
+
+  /// Toucher une case vide, ou le fond autour de l'écran : on ne choisit plus rien.
+  final VoidCallback? onPickNone;
 
   /// L'élément à garder coloré (numéro dans la liste `ecran` de la page).
   final int? selectedItem;
@@ -281,25 +285,35 @@ class PagePreview extends StatelessWidget {
       return Column(
         children: [
           Expanded(
-            child: Container(
-              key: const Key('preview-screen'),
-              color: Colors.black,
-              alignment: Alignment.center,
-              child: origins == null
-                  ? screen
-                  : ScreenPick(
-                      origins: origins,
-                      selected: selectedItem,
-                      itemOffset: itemOffset,
-                      onPick: onPickItem,
-                      placing: placing,
-                      onPlace: onPlace,
-                      canMove: canMove,
-                      onMove: onMove,
-                      resizeAxes: resizeAxes,
-                      onResize: onResize,
-                      child: screen,
-                    ),
+            // Toucher le fond autour de l'écran : on ne choisit plus rien.
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: placing ? null : onPickNone,
+              child: Container(
+                key: const Key('preview-screen'),
+                color: Colors.black,
+                alignment: Alignment.center,
+                child: origins == null
+                    ? screen
+                    // Un toucher sur l'écran ne remonte pas au fond.
+                    : GestureDetector(
+                        onTap: () {},
+                        child: ScreenPick(
+                          origins: origins,
+                          selected: selectedItem,
+                          itemOffset: itemOffset,
+                          onPick: onPickItem,
+                          onPickNone: onPickNone,
+                          placing: placing,
+                          onPlace: onPlace,
+                          canMove: canMove,
+                          onMove: onMove,
+                          resizeAxes: resizeAxes,
+                          onResize: onResize,
+                          child: screen,
+                        ),
+                      ),
+              ),
             ),
           ),
           Padding(padding: const EdgeInsets.all(8), child: notes),

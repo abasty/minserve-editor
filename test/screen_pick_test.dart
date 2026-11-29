@@ -134,10 +134,35 @@ pages:
       await tester.tapAt(cell(tester, 10, 2));
       await tester.pumpAndSettle();
       expect(selected(tester), 4);
-      // Une case que la page n'a pas écrite : rien ne change.
+      // Une case que la page n'a pas écrite : plus rien n'est choisi.
       await tester.tapAt(cell(tester, 15, 20));
       await tester.pumpAndSettle();
-      expect(selected(tester), 4);
+      expect(selected(tester), isNull);
+    });
+
+    testWidgets('toucher une case vide ou le fond ne choisit plus rien', (
+      tester,
+    ) async {
+      await openPage(tester);
+      await tester.tapAt(cell(tester, 3, 7));
+      await tester.pumpAndSettle();
+      expect(selected(tester), 2);
+      // Une case que la page n'a pas écrite.
+      await tester.tapAt(cell(tester, 15, 20));
+      await tester.pumpAndSettle();
+      expect(selected(tester), isNull);
+      expect(painter(tester).selected, isEmpty);
+      // Le fond noir autour de l'écran.
+      await tester.tapAt(cell(tester, 3, 7));
+      await tester.pumpAndSettle();
+      expect(selected(tester), 2);
+      final area = tester.getRect(find.byKey(const Key('preview-screen')));
+      final screen = tester.getRect(find.byKey(const Key('screen-pick')));
+      final outside = Offset(area.left + 1, area.top + 1);
+      expect(screen.contains(outside), false);
+      await tester.tapAt(outside);
+      await tester.pumpAndSettle();
+      expect(selected(tester), isNull);
     });
 
     testWidgets('le survol colore l\'élément, le choix reste coloré', (

@@ -122,6 +122,7 @@ class ScreenPick extends StatefulWidget {
     this.selected,
     this.itemOffset = 0,
     this.onPick,
+    this.onPickNone,
     this.placing = false,
     this.onPlace,
     this.canMove,
@@ -137,6 +138,9 @@ class ScreenPick extends StatefulWidget {
   final int? selected;
   final int itemOffset;
   final ValueChanged<int>? onPick;
+
+  /// Toucher une case où rien ne se voit : plus rien n'est choisi.
+  final VoidCallback? onPickNone;
 
   /// Vrai pour placer l'élément choisi : le pointeur montre la case visée (en
   /// vert) et toucher l'écran appelle [onPlace] avec `(ligne, colonne)` au lieu
@@ -298,7 +302,11 @@ class _ScreenPickState extends State<ScreenPick> {
       return;
     }
     final item = widget.origins.pickAt(to.$1, to.$2);
-    if (item != null) widget.onPick?.call(item + widget.itemOffset);
+    if (item != null) {
+      widget.onPick?.call(item + widget.itemOffset);
+    } else {
+      widget.onPickNone?.call();
+    }
   }
 
   /// Les cases du glisser en cours : l'élément déplacé, ou l'élément choisi à sa

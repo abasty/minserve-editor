@@ -664,6 +664,12 @@ class _GraphPanelState extends State<GraphPanel> {
       // Toucher l'écran choisit l'élément qui a écrit la case, dans l'onglet
       // Écran (les éléments d'un morceau sont renumérotés à partir de `from`).
       onPickItem: widget.editing == null ? null : _pickFromPreview,
+      onPickNone: widget.editing == null || _tab != _PageTab.screen
+          ? null
+          : () => setState(() {
+              _instr = null;
+              _placing = false;
+            }),
       placing: placing,
       onPlace: (row, col) => _placeAt(name, row, col),
       // Glisser un texte, une position, un rectangle, un appel de macro à
