@@ -100,9 +100,6 @@ class _GraphPanelState extends State<GraphPanel> {
   /// Le panneau des données de test est ouvert ; leurs valeurs (variables).
   bool _dataOpen = false;
 
-  /// Placer l'instruction choisie en touchant l'écran de l'aperçu.
-  var _placing = false;
-
   /// L'instruction choisie dans l'onglet Écran, et ce que l'aperçu en montre :
   /// la page entière, l'écran jusqu'à elle, ou elle seule.
   int? _instr;
@@ -618,7 +615,6 @@ class _GraphPanelState extends State<GraphPanel> {
     final service = widget.service!;
     final text = widget.editing?.text();
     final at = _instrIn(name);
-    final placing = _canPlace(name);
     final movable = text == null
         ? const <bool>[]
         : [for (final i in screenItems(text, name)) _itemPlaceable(i)];
@@ -666,12 +662,7 @@ class _GraphPanelState extends State<GraphPanel> {
       onPickItem: widget.editing == null ? null : _pickFromPreview,
       onPickNone: widget.editing == null || _tab != _PageTab.screen
           ? null
-          : () => setState(() {
-              _instr = null;
-              _placing = false;
-            }),
-      placing: placing,
-      onPlace: (row, col) => _placeAt(name, row, col),
+          : () => setState(() => _instr = null),
       // Glisser un texte, une position, un rectangle, un appel de macro à
       // paramètres L et C... le déplace.
       canMove: (item) => item >= 0 && item < movable.length && movable[item],
@@ -681,24 +672,12 @@ class _GraphPanelState extends State<GraphPanel> {
       resizeAxes: (item) =>
           item >= 0 && item < sizes.length ? sizes[item] : null,
       onResize: (item, dLigs, dCols) => _resizeItem(name, item, dLigs, dCols),
-      hint: placing
-          ? 'Cliquez sur la case où placer l\'instruction ${at! + 1} '
-                '(${_instrName(name, at)}).'
-          : null,
       selectedItem: _tab == _PageTab.screen ? at : null,
       itemOffset: partial && notice == null && _scope == _Scope.only ? at : 0,
     );
   }
 
-  /// Le nom de l'instruction [at] de l'écran de [page] (`ecrit`...), ou `null`.
-  String? _instrName(String page, int? at) {
-    final text = widget.editing?.text();
-    if (text == null || at == null) return null;
-    final items = screenItems(text, page);
-    return at >= 0 && at < items.length ? items[at].name : null;
-  }
-
-  /// L'instruction [item] se place-t-elle sur l'écran ? Une instruction d'écran
+  /// L'instruction [item] se glisse-t-elle sur l'écran ? Une instruction d'écran
   /// qui a une place (`position`, texte...) ou un appel de macro dont la macro a un
   /// paramètre `L`.
   bool _itemPlaceable(ScreenItem item) => item.name == 'macro'
@@ -706,21 +685,6 @@ class _GraphPanelState extends State<GraphPanel> {
           widget.service?.macros[macroCallName(item.text) ?? ''],
         )
       : canPlaceScreenItem(item.name);
-
-  /// L'instruction choisie de [page] peut-elle se placer sur l'écran ?
-  bool _placeable(String page) {
-    final text = widget.editing?.text();
-    final at = _instrIn(page);
-    if (_tab != _PageTab.screen || text == null || at == null) return false;
-    final items = screenItems(text, page);
-    return at >= 0 && at < items.length && _itemPlaceable(items[at]);
-  }
-
-  /// L'instruction choisie peut-elle se placer sur l'écran (et le mode « placer »
-  /// est-il demandé) ?
-  bool _canPlace(String page) {
-    return _placing && _placeable(page);
-  }
 
   /// La poignée de l'élément [item] a été glissée : [dLigs] lignes et [dCols]
   /// colonnes de plus.
@@ -747,28 +711,12 @@ class _GraphPanelState extends State<GraphPanel> {
     if (done) setState(() => _instr = index);
   }
 
-  /// Place l'instruction choisie sur la case ([row], [col]) de l'écran.
-  void _placeAt(String page, int row, int col) {
-    final editing = widget.editing;
-    final at = _instrIn(page);
-    if (editing == null || at == null) return;
-    var index = at;
-    final done = editing.apply((t) {
-      final r = placeScreenItem(t, page, at, row, col);
-      index = r.index;
-      return r.text;
-    });
-    // Une position ajoutée avant l'instruction la décale d'un cran.
-    if (done) setState(() => _instr = index);
-  }
-
   /// Un élément de l'écran a été touché sur l'aperçu : on l'ouvre dans l'onglet
   /// Écran.
   void _pickFromPreview(int item) {
     setState(() {
       _tab = _PageTab.screen;
       _instr = item;
-      _placing = false;
     });
   }
 
@@ -782,11 +730,7 @@ class _GraphPanelState extends State<GraphPanel> {
 
   void _selectInstruction(int i) {
     if (i != _instr) {
-      setState(() {
-        _instr = i;
-        // Le mode « placer » ne suit pas sur une autre instruction.
-        _placing = false;
-      });
+      setState(() => _instr = i);
     }
   }
 
@@ -849,19 +793,6 @@ class _GraphPanelState extends State<GraphPanel> {
                   ),
               ],
             ),
-          ),
-          IconButton(
-            key: const Key('place-mode'),
-            tooltip: _placeable(name)
-                ? 'Placer l\'instruction choisie : cliquez sur la case voulue'
-                : 'Placer une instruction sur l\'écran (choisissez d\'abord un '
-                      'texte, une position, un rectangle, une macro à paramètre L...)',
-            isSelected: _placing,
-            icon: const Icon(Icons.ads_click),
-            selectedIcon: const Icon(Icons.ads_click, fill: 1),
-            onPressed: _placeable(name)
-                ? () => setState(() => _placing = !_placing)
-                : null,
           ),
           IconButton(
             key: const Key('test-data-toggle'),
@@ -1171,7 +1102,6 @@ class _GraphPanelState extends State<GraphPanel> {
                     selected: {tab},
                     onSelectionChanged: (v) => setState(() {
                       _tab = v.single;
-                      if (_tab != _PageTab.screen) _placing = false;
                     }),
                   ),
                 ),

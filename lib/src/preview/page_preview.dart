@@ -130,13 +130,10 @@ class PagePreview extends StatelessWidget {
     this.onPickNone,
     this.selectedItem,
     this.itemOffset = 0,
-    this.placing = false,
-    this.onPlace,
     this.canMove,
     this.onMove,
     this.resizeAxes,
     this.onResize,
-    this.hint,
   });
 
   final Service service;
@@ -173,20 +170,12 @@ class PagePreview extends StatelessWidget {
   /// L'élément à garder coloré (numéro dans la liste `ecran` de la page).
   final int? selectedItem;
 
-  /// Avec [onPickItem] : placer l'élément choisi plutôt que le désigner. Toucher
-  /// une case appelle [onPlace] avec `(ligne, colonne)`.
-  final bool placing;
-  final void Function(int row, int col)? onPlace;
-
   /// Glisser un élément le déplace, glisser la poignée de l'élément choisi le
   /// redimensionne (voir `ScreenPick`).
   final bool Function(int item)? canMove;
   final void Function(int item, int dRow, int dCol, (int, int)? anchor)? onMove;
   final SizeAxes? Function(int item)? resizeAxes;
   final void Function(int item, int dLigs, int dCols)? onResize;
-
-  /// Une phrase sous l'écran (ce que fait le prochain clic).
-  final String? hint;
 
   /// À ajouter aux numéros d'éléments de l'écran montré : quand il ne montre
   /// qu'un morceau de la page, ses éléments sont renumérotés.
@@ -227,14 +216,6 @@ class PagePreview extends StatelessWidget {
             caption!,
             key: const Key('preview-caption'),
             style: theme.textTheme.labelLarge,
-          ),
-        if (hint != null)
-          Text(
-            hint!,
-            key: const Key('preview-hint'),
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
           ),
         if (notice != null)
           Text(
@@ -288,7 +269,7 @@ class PagePreview extends StatelessWidget {
             // Toucher le fond autour de l'écran : on ne choisit plus rien.
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: placing ? null : onPickNone,
+              onTap: onPickNone,
               child: Container(
                 key: const Key('preview-screen'),
                 color: Colors.black,
@@ -304,8 +285,6 @@ class PagePreview extends StatelessWidget {
                           itemOffset: itemOffset,
                           onPick: onPickItem,
                           onPickNone: onPickNone,
-                          placing: placing,
-                          onPlace: onPlace,
                           canMove: canMove,
                           onMove: onMove,
                           resizeAxes: resizeAxes,

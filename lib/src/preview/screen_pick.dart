@@ -123,8 +123,6 @@ class ScreenPick extends StatefulWidget {
     this.itemOffset = 0,
     this.onPick,
     this.onPickNone,
-    this.placing = false,
-    this.onPlace,
     this.canMove,
     this.onMove,
     this.resizeAxes,
@@ -141,12 +139,6 @@ class ScreenPick extends StatefulWidget {
 
   /// Toucher une case où rien ne se voit : plus rien n'est choisi.
   final VoidCallback? onPickNone;
-
-  /// Vrai pour placer l'élément choisi : le pointeur montre la case visée (en
-  /// vert) et toucher l'écran appelle [onPlace] avec `(ligne, colonne)` au lieu
-  /// de choisir un élément.
-  final bool placing;
-  final void Function(int row, int col)? onPlace;
 
   /// Glisser un élément le déplace : [canMove] dit si l'élément (numéro, avec le
   /// décalage) se déplace, [onMove] reçoit l'écart `(lignes, colonnes)` à la
@@ -168,9 +160,6 @@ class ScreenPick extends StatefulWidget {
 class _ScreenPickState extends State<ScreenPick> {
   /// L'élément sous le pointeur (numéro dans l'écran montré, sans le décalage).
   int? _hover;
-
-  /// La case visée en mode « placer ».
-  (int, int)? _target;
 
   /// Un glisser en cours : sa case de départ et la case actuelle, et l'élément
   /// qu'on déplace (`null` si c'est la poignée qu'on tire).
@@ -207,7 +196,7 @@ class _ScreenPickState extends State<ScreenPick> {
   /// Les côtés réglables de l'élément choisi, ou `null`.
   SizeAxes? get _axes {
     final selected = widget.selected;
-    if (selected == null || widget.placing) return null;
+    if (selected == null) return null;
     return widget.resizeAxes?.call(selected);
   }
 
@@ -247,12 +236,10 @@ class _ScreenPickState extends State<ScreenPick> {
       _resizing = true;
       return;
     }
-    if (!widget.placing) {
-      final item = widget.origins.pickAt(cell.$1, cell.$2);
-      if (item != null &&
-          widget.canMove?.call(item + widget.itemOffset) == true) {
-        _moving = item;
-      }
+    final item = widget.origins.pickAt(cell.$1, cell.$2);
+    if (item != null &&
+        widget.canMove?.call(item + widget.itemOffset) == true) {
+      _moving = item;
     }
   }
 
@@ -297,10 +284,6 @@ class _ScreenPickState extends State<ScreenPick> {
       return;
     }
     // Un clic.
-    if (widget.placing) {
-      widget.onPlace?.call(to.$1, to.$2);
-      return;
-    }
     final item = widget.origins.pickAt(to.$1, to.$2);
     if (item != null) {
       widget.onPick?.call(item + widget.itemOffset);
@@ -354,13 +337,6 @@ class _ScreenPickState extends State<ScreenPick> {
   void _moved(Offset position) {
     final over = _onHandle(position);
     if (over != _overHandle) setState(() => _overHandle = over);
-    if (widget.placing) {
-      final size = context.size;
-      if (size == null || size.isEmpty) return;
-      final cell = cellAt(position, size);
-      if (cell != _target) setState(() => _target = cell);
-      return;
-    }
     final item = _itemAt(position);
     if (item != _hover) setState(() => _hover = item);
   }
@@ -384,17 +360,12 @@ class _ScreenPickState extends State<ScreenPick> {
     return MouseRegion(
       cursor: _resizing || _overHandle
           ? _resizeCursor
-          : (widget.placing
-                ? SystemMouseCursors.precise
-                : (_hover == null
-                      ? MouseCursor.defer
-                      : SystemMouseCursors.click)),
+          : (_hover == null ? MouseCursor.defer : SystemMouseCursors.click),
       onHover: (e) => _moved(e.localPosition),
       onExit: (_) {
-        if (_hover != null || _target != null || _overHandle) {
+        if (_hover != null || _overHandle) {
           setState(() {
             _hover = null;
-            _target = null;
             _overHandle = false;
           });
         }
@@ -409,14 +380,12 @@ class _ScreenPickState extends State<ScreenPick> {
         child: CustomPaint(
           key: const Key('screen-highlight'),
           foregroundPainter: ScreenHighlightPainter(
-            hovered: widget.placing
-                ? [?_target]
-                : (_hover == null ? const [] : _cells(_hover!)),
+            hovered: _hover == null ? const [] : _cells(_hover!),
             selected: local == null ? const [] : _cells(local),
             ghost: _ghost,
             handle: _handle,
             ghostColor: Colors.green.shade600,
-            hoverColor: widget.placing ? Colors.green.shade600 : scheme.primary,
+            hoverColor: scheme.primary,
             selectedColor: Colors.amber.shade700,
           ),
           child: widget.child,
