@@ -57,6 +57,41 @@ pages:
     expect(o.cellsOf(2), [(4, 1), (4, 2), (5, 1), (5, 2)]);
   });
 
+  test('l\'empreinte : ce que l\'élément dessine seul, sans les attributs invisibles', () {
+    final s = Service.parseString(r'''
+debut: a
+macros:
+  trace:
+    - position: {L: 5, C: 5}
+    - ecrit: "x"
+    - position: {L: 6, C: 5}
+    - couleur: {encre: rouge}
+    - ecrit: "   "
+pages:
+  a:
+    ecran:
+      - efface
+      - position: {L: 6, C: 5}
+      - ecrit: "   "
+      - macro: [trace]
+      - position: {L: 8, C: 1}
+      - ecrit: "texte"
+''');
+    final o = cellOrigins(s, s.pages['a']!, now: DateTime(2026));
+    // Sur la page, la macro change aussi les trois espaces (leur encre) ...
+    expect(o.cellsOf(3), [(5, 5), (6, 5), (6, 6), (6, 7)]);
+    // ... mais seul son « x » se voit sur un écran effacé.
+    expect(o.footprintOf(3), [(5, 5)]);
+    // On désigne ce qu'on voit : la case (6, 6) n'a que des espaces qui changent
+    // d'encre, rien à désigner.
+    expect(o.pickAt(6, 6), isNull);
+    expect(o.pickAt(5, 5), 3);
+    // Un texte sans `position` dans son élément ne se rend pas seul.
+    expect(o.footprintOf(5), isNull);
+    // Un élément qui ne dessine rien de visible : pas d'empreinte.
+    expect(o.footprintOf(0), isNull);
+  });
+
   group('sur l\'aperçu', () {
     Offset cell(WidgetTester tester, int row, int col) {
       final r = tester.getRect(find.byKey(const Key('screen-pick')));
@@ -353,90 +388,91 @@ pages:
       expect(codeText(tester), before);
     });
 
-    testWidgets('dessiner un rectangle : un glisser, ajouté après le choix', (
+    const sized = r'''
+debut: a
+macros:
+  barre:
+    parametres:
+      - {nom: L, type: entier, defaut: 2, min: 1, max: 24}
+      - {nom: cols, type: entier, defaut: 4, min: 1, max: 12}
+    ecran:
+      - rectangle: {L: $1, C: 20, cols: $2, ligs: 1, fond: rouge}
+pages:
+  a:
+    ecran:
+      - efface
+      - rectangle: {L: 5, C: 3, cols: 6, ligs: 3, fond: bleu}
+      - macro: [barre, 15]
+''';
+
+    testWidgets(
+      'la poignée : seulement sur l\'élément choisi, en bas à droite',
+      (tester) async {
+        await openWith(tester, sized);
+        expect(painter(tester).handle, isNull);
+        await tester.tapAt(cell(tester, 5, 3)); // le rectangle : élément 1
+        await tester.pumpAndSettle();
+        expect(painter(tester).handle, (7, 8));
+        // Une instruction sans taille : pas de poignée.
+        await tester.tapAt(cell(tester, 15, 21)); // la macro : élément 2
+        await tester.pumpAndSettle();
+        expect(painter(tester).handle, (15, 23));
+      },
+    );
+
+    testWidgets('tirer la poignée change ligs et cols, un seul « défaire »', (
       tester,
     ) async {
-      await openPage(tester);
-      expect(
-        tester.widget<IconButton>(find.byKey(const Key('rect-mode'))).onPressed,
-        isNull,
-      );
-      await tester.tapAt(cell(tester, 3, 7)); // choisit l'élément 2
+      await openWith(tester, sized);
+      await tester.tapAt(cell(tester, 5, 3));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('rect-mode')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('preview-hint')), findsOneWidget);
-      await dragCells(tester, 14, 6, 3, 9); // de (14,6) à (17,15)
+      await dragCells(tester, 7, 8, 2, 3); // 3 lignes et 6 colonnes -> 5 et 9
       expect(
         codeText(tester),
-        contains(
-          '      - ecrit: "Bonjour"\n'
-          '      - rectangle: {L: 14, C: 6, cols: 10, ligs: 4, '
-          'fond: bleu}\n'
-          '      - position: {L: 10, C: 1}',
-        ),
+        contains('rectangle: {L: 5, C: 3, cols: 9, ligs: 5, fond: bleu}'),
       );
-      // Le rectangle est choisi (élément 3), le mode est fini.
-      expect(selected(tester), 3);
-      expect(find.byKey(const Key('preview-hint')), findsNothing);
+      // La position ne bouge pas, et l'élément reste choisi.
+      expect(selected(tester), 1);
+      await tester.tap(find.byKey(const Key('undo')));
+      await tester.pumpAndSettle();
+      expect(codeText(tester), contains('cols: 6, ligs: 3'));
     });
 
-    testWidgets('un rectangle dessiné à l\'envers est le même', (tester) async {
-      await openPage(tester);
-      await tester.tapAt(cell(tester, 3, 7));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('rect-mode')));
-      await tester.pumpAndSettle();
-      await dragCells(tester, 17, 15, -3, -9);
-      expect(
-        codeText(tester),
-        contains('rectangle: {L: 14, C: 6, cols: 10, ligs: 4'),
-      );
-    });
-
-    testWidgets('sans instruction choisie : le rectangle va à la fin', (
+    testWidgets('rapetisser : au moins une case, et pas hors de l\'écran', (
       tester,
     ) async {
-      await openPage(tester);
-      // Ouvre l'onglet Écran sans rien choisir.
-      final tab = find.descendant(
-        of: find.byKey(const Key('page-tabs')),
-        matching: find.text('Écran'),
-      );
-      await tester.ensureVisible(tab);
-      await tester.tap(tab);
+      await openWith(tester, sized);
+      await tester.tapAt(cell(tester, 5, 3));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('rect-mode')));
-      await tester.pumpAndSettle();
-      await dragCells(tester, 20, 2, 1, 4);
-      expect(
-        codeText(tester),
-        contains(
-          '      - ecrit: "Fin"\n'
-          '      - rectangle: {L: 20, C: 2, cols: 5, ligs: 2',
-        ),
-      );
+      await dragCells(tester, 7, 8, -5, -9);
+      expect(codeText(tester), contains('cols: 1, ligs: 1'));
     });
 
-    testWidgets('« placer » et « rectangle » ne vont pas ensemble', (
+    testWidgets('un appel de macro à paramètre cols : la largeur seulement', (
       tester,
     ) async {
-      await openPage(tester);
-      await tester.tapAt(cell(tester, 3, 7));
+      await openWith(tester, sized);
+      await tester.tapAt(cell(tester, 15, 21));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('place-mode')));
+      await dragCells(tester, 15, 23, 3, 5); // les lignes ne comptent pas
+      expect(codeText(tester), contains('- macro: [barre, 15, 9]'));
+      // Borné par le max du paramètre (12).
+      await tester.tapAt(cell(tester, 15, 21));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('rect-mode')));
+      await dragCells(tester, 15, 28, 0, 10);
+      expect(codeText(tester), contains('- macro: [barre, 15, 12]'));
+    });
+
+    testWidgets('sans toucher la poignée, glisser déplace toujours', (
+      tester,
+    ) async {
+      await openWith(tester, sized);
+      await tester.tapAt(cell(tester, 5, 3));
       await tester.pumpAndSettle();
+      await dragCells(tester, 5, 3, 1, 1);
       expect(
-        tester.widget<Text>(find.byKey(const Key('preview-hint'))).data,
-        contains('dessiner un rectangle'),
-      );
-      await tester.tap(find.byKey(const Key('place-mode')));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<Text>(find.byKey(const Key('preview-hint'))).data,
-        contains('placer l\'instruction'),
+        codeText(tester),
+        contains('rectangle: {L: 6, C: 4, cols: 6, ligs: 3'),
       );
     });
 

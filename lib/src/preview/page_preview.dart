@@ -5,6 +5,7 @@ import 'package:minserve_core/minserve_core.dart';
 import 'package:minterm_view/minterm_view.dart';
 
 import '../assets.dart';
+import '../graph/service_edit.dart' show SizeAxes;
 import 'cell_origins.dart';
 import 'screen_pick.dart';
 
@@ -130,10 +131,10 @@ class PagePreview extends StatelessWidget {
     this.itemOffset = 0,
     this.placing = false,
     this.onPlace,
-    this.drawing = false,
-    this.onDraw,
     this.canMove,
     this.onMove,
+    this.resizeAxes,
+    this.onResize,
     this.hint,
   });
 
@@ -173,12 +174,12 @@ class PagePreview extends StatelessWidget {
   final bool placing;
   final void Function(int row, int col)? onPlace;
 
-  /// Dessiner un rectangle en glissant ; glisser un élément le déplace (voir
-  /// `ScreenPick`).
-  final bool drawing;
-  final void Function(int row1, int col1, int row2, int col2)? onDraw;
+  /// Glisser un élément le déplace, glisser la poignée de l'élément choisi le
+  /// redimensionne (voir `ScreenPick`).
   final bool Function(int item)? canMove;
   final void Function(int item, int dRow, int dCol, (int, int)? anchor)? onMove;
+  final SizeAxes? Function(int item)? resizeAxes;
+  final void Function(int item, int dLigs, int dCols)? onResize;
 
   /// Une phrase sous l'écran (ce que fait le prochain clic).
   final String? hint;
@@ -293,10 +294,10 @@ class PagePreview extends StatelessWidget {
                       onPick: onPickItem,
                       placing: placing,
                       onPlace: onPlace,
-                      drawing: drawing,
-                      onDraw: onDraw,
                       canMove: canMove,
                       onMove: onMove,
+                      resizeAxes: resizeAxes,
+                      onResize: onResize,
                       child: screen,
                     ),
             ),

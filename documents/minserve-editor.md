@@ -526,14 +526,19 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        déplace de l'écart en lignes et colonnes (`shiftScreenItem` : sa place écrite dans le service —
        `screenItemPlace`, qui lit sa propre table ou la `position` qui le gouverne — plus l'écart, ramenée dans
        l'écran ; sans place écrite, la case où commence ce qu'il écrit, `CellOrigins.anchorOf`, sert de repère) ;
-       pendant le glisser, l'élément est montré en vert à sa future place. Un appel de macro ou un élément qui
-       n'écrit rien ne se glisse pas. **Dessiner** : le bouton « Rectangle » (carré) passe en mode dessin ;
-       un glisser d'une case à l'autre (dans n'importe quel sens, rectangle vert pendant le glisser) ajoute un
-       `rectangle: {ligne, col, largeur, hauteur, couleur: bleu}` (`addScreenRectangle`) après l'instruction
-       choisie (à la fin sinon), le choisit et quitte le mode : on règle sa couleur dans l'onglet Écran. Les
-       modes « placer » et « rectangle » s'excluent et s'arrêtent en quittant l'onglet Écran. Chaque
-       opération est un « défaire ». Une taille que le serveur refuse (rectangle qui dépasse l'écran) est
-       refusée avec son message, texte inchangé.
+       pendant le glisser, l'élément est montré en vert à sa future place. Un appel de macro se glisse par ses
+       paramètres `L` et `C` (voir 9c-1) ; un élément qui n'écrit rien ne se glisse pas. **Redimensionner** :
+       l'élément choisi qui a une taille (`rectangle`, `paragraphe`, ou appel de macro à paramètre entier `ligs`
+       et/ou `cols`) montre une poignée en bas à droite de ses cases (curseur de redimensionnement au survol) ;
+       les cases de l'élément choisi (surbrillance, poignée, fantôme du glisser) sont son *empreinte* :
+       l'élément rendu seul sur un écran effacé, en ne gardant que les cases qui se distinguent d'une case vide
+       (`CellOrigins.footprintOf` ; les attributs sans effet visible, ou ce qui est dessous, ne comptent pas) ; un
+       élément qui ne se rend pas seul (texte sans `position`, `si`) garde les cases qu'il a changées sur la page. Le survol et
+       le clic suivent la même empreinte (`CellOrigins.pickAt` : le dernier élément dont l'empreinte couvre la case) ; la tirer ajoute l'écart en lignes et colonnes (`resizeScreenItem`, `screenItemSizeAxes`), la taille restant
+       d'au moins 1, dans l'écran et dans les `min`/`max` des paramètres de la macro ; une macro qui n'a que `cols`
+       ne change que de largeur. L'outil « Rectangle » (dessiner au glisser) a été retiré : un rectangle
+       s'ajoute comme les autres instructions, et se règle par sa poignée. Chaque opération est un « défaire ».
+       Une taille que le serveur refuse est refusée avec son message, texte inchangé.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais
 une fois `minterm_view` extrait.

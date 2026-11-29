@@ -1620,6 +1620,41 @@ String? macroCallName(String itemText) => _macroCallOf(itemText)?.name;
   }
 }
 
+/// Les arguments de l'appel [call] de [macro] : ceux de l'appel, complétés par
+/// les valeurs par défaut.
+List<Object?> _callArgs(
+  MacroDefinition macro,
+  ({String name, List<Object?> args}) call,
+) => [
+  for (var i = 0; i < macro.parameters.length; i++)
+    i < call.args.length ? call.args[i] : macro.parameters[i].defaultValue,
+];
+
+/// Met le paramètre entier [at] de [args] à [absolute], ou à sa valeur plus
+/// [delta], dans les bornes `min`/`max` du paramètre. Sans effet si [at] est
+/// `null` ; refusé si la valeur de l'appel n'est pas un nombre (une expression).
+void _putInt(
+  MacroDefinition macro,
+  List<Object?> args,
+  int? at,
+  int? absolute,
+  int delta,
+) {
+  if (at == null) return;
+  final p = macro.parameters[at];
+  final current = args[at];
+  if (absolute == null && current is! int) {
+    throw EditException(
+      '« ${p.name} » n\'est pas écrit en nombre dans cet appel : modifiez-le '
+      'dans le texte.',
+    );
+  }
+  args[at] = (absolute ?? (current as int) + delta).clamp(
+    p.min ?? 0,
+    p.max ?? 1000000,
+  );
+}
+
 /// Réécrit l'appel de macro [index] avec le paramètre `L` à [row] et, s'il en a
 /// un, le paramètre `C` à [col] ; [row] et [col] sont ramenés dans les bornes des
 /// paramètres. `null` pour laisser un des deux tel quel.
@@ -1643,25 +1678,9 @@ String _setMacroPlace(
       '(entier).',
     );
   }
-  // Les arguments : ceux de l'appel, complétés par les valeurs par défaut.
-  final args = <Object?>[
-    for (var i = 0; i < macro.parameters.length; i++)
-      i < call.args.length ? call.args[i] : macro.parameters[i].defaultValue,
-  ];
-  int clamp(int value, MacroParameter p) =>
-      value.clamp(p.min ?? 0, p.max ?? 1000000);
-  void put(int? at, int? absolute, int delta) {
-    if (at == null) return;
-    final p = macro.parameters[at];
-    final current = args[at];
-    if (absolute == null && current is! int) {
-      throw EditException(
-        '« ${p.name} » n\'est pas écrit en nombre dans cet appel : modifiez-le '
-        'dans le texte.',
-      );
-    }
-    args[at] = clamp(absolute ?? (current as int) + delta, p);
-  }
+  final args = _callArgs(macro, call);
+  void put(int? at, int? absolute, int delta) =>
+      _putInt(macro, args, at, absolute, delta);
 
   put(place.row, row, dRow);
   put(place.col, col, dCol);
@@ -1801,23 +1820,100 @@ String _setMacroPlace(
   );
 }
 
-/// Ajoute à l'écran de [page], à la place [at], un `rectangle` de [width] colonnes
-/// sur [height] lignes dont le coin en haut à gauche est en ([row], [col]).
-({String text, int index}) addScreenRectangle(
+/// Les côtés dont la taille se règle : [ligs] (le nombre de lignes) et [cols]
+/// (le nombre de colonnes).
+typedef SizeAxes = ({bool ligs, bool cols});
+
+/// Les paramètres entiers `ligs` et `cols` d'une macro en forme étendue.
+({int? ligs, int? cols}) _macroSizeParams(MacroDefinition? macro) {
+  int? find(String name) {
+    if (macro == null || !macro.extended) return null;
+    for (var i = 0; i < macro.parameters.length; i++) {
+      final p = macro.parameters[i];
+      if (p.name == name && p.type == MacroType.entier) return i;
+    }
+    return null;
+  }
+
+  return (ligs: find('ligs'), cols: find('cols'));
+}
+
+/// Les côtés qu'on peut régler pour l'instruction [item] : `rectangle` et
+/// `paragraphe` ont `ligs` et `cols` ; un appel de [macro] a ceux de ses
+/// paramètres entiers nommés ainsi. `null` si rien ne se règle.
+SizeAxes? screenItemSizeAxes(ScreenItem item, MacroDefinition? macro) {
+  if (item.name == 'rectangle' || item.name == 'paragraphe') {
+    return (ligs: true, cols: true);
+  }
+  if (item.name != 'macro') return null;
+  final p = _macroSizeParams(macro);
+  return p.ligs == null && p.cols == null
+      ? null
+      : (ligs: p.ligs != null, cols: p.cols != null);
+}
+
+/// Change la taille de l'instruction [index] de l'écran de [page] de [dLigs]
+/// lignes et [dCols] colonnes (`rectangle`, `paragraphe`, ou appel de macro à
+/// paramètres `ligs` et `cols`). La taille reste dans l'écran (au moins 1) et dans
+/// les bornes des paramètres de la macro ; un côté qu'elle n'a pas est laissé.
+String resizeScreenItem(
   String text,
   String page,
-  int at,
-  int row,
-  int col,
-  int width,
-  int height, {
-  String color = 'bleu',
-}) {
-  final out = insertScreenItem(
-    text,
-    page,
-    at,
-    'rectangle: {L: $row, C: $col, cols: $width, ligs: $height, fond: $color}',
+  int index,
+  int dLigs,
+  int dCols,
+) {
+  _requireValid(text);
+  final items = screenItems(text, page);
+  if (index < 0 || index >= items.length) {
+    throw EditException('Cette instruction n\'existe pas.');
+  }
+  final name = items[index].name;
+  if (name == 'macro') {
+    final call = _macroCallOf(items[index].text);
+    if (call == null) throw EditException('Ce n\'est pas un appel de macro.');
+    final macro = Service.parseString(text).macros[call.name];
+    final size = _macroSizeParams(macro);
+    if (macro == null || (size.ligs == null && size.cols == null)) {
+      throw EditException(
+        'La macro « ${call.name} » n\'a pas de taille réglable : il lui faut un '
+        'paramètre ligs ou cols (entier).',
+      );
+    }
+    final args = _callArgs(macro, call);
+    _putInt(macro, args, size.ligs, null, dLigs);
+    _putInt(macro, args, size.cols, null, dCols);
+    return replaceScreenItem(text, page, index, macroCallText(macro, args));
+  }
+  if (name != 'rectangle' && name != 'paragraphe') {
+    throw EditException(
+      'L\'instruction « $name » n\'a pas de taille à régler.',
+    );
+  }
+  final table = valueAt(text, ['pages', page, 'ecran', index, name]);
+  if (table is! YamlMap) {
+    throw EditException('Cette instruction n\'est pas une table.');
+  }
+  int number(String key) {
+    final v = table[key];
+    if (v is! int) {
+      throw EditException(
+        '« $key » n\'est pas écrit en nombre : modifiez-le dans le texte.',
+      );
+    }
+    return v;
+  }
+
+  final row = table['L'], col = table['C'];
+  final ligs = (number('ligs') + dLigs).clamp(
+    1,
+    row is int ? 24 - row + 1 : 24,
   );
-  return (text: out, index: at);
+  final cols = (number('cols') + dCols).clamp(
+    1,
+    col is int ? 40 - col + 1 : 40,
+  );
+  var out = setScreenParam(text, page, index, name, 'ligs', ligs);
+  out = setScreenParam(out, page, index, name, 'cols', cols);
+  return out;
 }

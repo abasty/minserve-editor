@@ -17,7 +17,21 @@ import 'page_preview.dart';
 /// caractère en double hauteur, que le terminal dessine sur deux lignes, a ses deux
 /// cases (celle du haut et celle du bas) : le terminal les change toutes les deux.
 class CellOrigins {
-  CellOrigins._(this._origin);
+  CellOrigins._(this._origin, [this._footprint]);
+
+  final List<(int, int)>? Function(int item)? _footprint;
+  final _footprints = <int, List<(int, int)>?>{};
+
+  /// Les cases que l'élément [item] dessine, vues à part : l'élément seul sur un
+  /// écran effacé, et les cases qui s'y distinguent d'une case vide (un caractère,
+  /// ou une couleur de fond). Ce que l'élément a changé sur la page (voir [cellsOf])
+  /// peut déborder de ce cadre — des attributs sans effet visible, surtout par-dessus
+  /// un autre élément — ou être masqué par un élément suivant.
+  ///
+  /// `null` quand l'élément ne dessine rien de visible, ne se rend pas seul : il écrit où est le curseur (sans
+  /// `position` avant) ou contient un `si`. Il faut alors se contenter de [cellsOf].
+  List<(int, int)>? footprintOf(int item) =>
+      _footprints.putIfAbsent(item, () => _footprint?.call(item));
 
   /// `[ligne][colonne]` : lignes 0 à 24, colonnes 1 à 40 (la colonne 0 est celle
   /// des drapeaux du terminal).
@@ -29,6 +43,26 @@ class CellOrigins {
     final line = _origin[row];
     if (col < 0 || col >= line.length) return null;
     return line[col];
+  }
+
+  Map<(int, int), int>? _visible;
+
+  /// L'élément qu'on voit à la case ([row], [col]) : le dernier dont l'empreinte
+  /// ([footprintOf], sinon [cellsOf]) la couvre, ou `null`. C'est ce qu'il faut
+  /// pour désigner un élément du doigt : ce qui est dessous (un `fond` recouvert par
+  /// un cadre) reste désignable là où il se voit, et ce qui n'a changé qu'un attribut
+  /// sans effet visible n'est pas désigné.
+  int? pickAt(int row, int col) {
+    final map = _visible ??= () {
+      final m = <(int, int), int>{};
+      for (final item in items) {
+        for (final cell in footprintOf(item) ?? cellsOf(item)) {
+          m[cell] = item;
+        }
+      }
+      return m;
+    }();
+    return map[(row, col)];
   }
 
   /// Les cases écrites en dernier par l'élément [item], `(ligne, colonne)`.
@@ -133,5 +167,83 @@ CellOrigins cellOrigins(
     }
     before = after;
   }
-  return CellOrigins._(origin);
+  List<(int, int)>? footprint(int item) {
+    final list = [
+      for (var k = 0; k < page.screen.length; k++)
+        if ((k < page.screenOrigins.length ? page.screenOrigins[k] : k) == item)
+          page.screen[k],
+    ];
+    if (!_selfPositioned(list)) return null;
+    final alone = TMinitel();
+    final blank = _looks(alone);
+    final w = VideotexWriter();
+    renderScreen(
+      list,
+      w,
+      assets: assets,
+      now: time,
+      variables: variables,
+      init: service.initScreen,
+    );
+    alone.emulate(w.takeBytes());
+    final seen = _looks(alone);
+    final cells = [
+      for (var r = 0; r < rows; r++)
+        for (var c = 1; c < cols - 1; c++)
+          if (seen[r * cols + c] != blank[r * cols + c]) (r, c),
+    ];
+    // Rien de visible : on n'a rien à montrer de mieux que ce qu'il a changé.
+    return cells.isEmpty ? null : cells;
+  }
+
+  return CellOrigins._(origin, footprint);
+}
+
+/// Ce qu'on voit de chaque case : sa couleur de fond et, si elle n'est pas
+/// vide, son caractère, sa couleur et son jeu. Deux cases qui ont le même aspect
+/// ont la même valeur, quels que soient leurs attributs sans effet visible.
+List<int> _looks(TMinitel t) {
+  final out = <int>[];
+  for (final row in t.screen) {
+    for (final cell in row) {
+      final inverse = (cell.lAttr & kAttrInverse) != 0;
+      final fg = cell.lAttr & kColorMask, bg = cell.gAttr & kColorMask;
+      final back = inverse ? fg : bg, front = inverse ? bg : fg;
+      final code = cell.code & 0x7F;
+      out.add(
+        code == 0x20 || code == 0
+            ? back
+            : 0x100 |
+                  back |
+                  front << 3 |
+                  code << 6 |
+                  ((cell.gAttr & kCharsetMask) >> 4) << 13,
+      );
+    }
+  }
+  return out;
+}
+
+/// Une suite d'instructions qui se rend seule : sa première écriture est
+/// précédée d'une `position` (ou est un rectangle ou un texte à place donnée), et
+/// elle ne contient pas de condition.
+bool _selfPositioned(List<ScreenInstruction> list) {
+  if (list.isEmpty) return false;
+  var placed = false;
+  for (final i in list) {
+    if (i is Conditional) return false;
+    if (i is SetPosition) {
+      placed = true;
+    } else if (i is FillRectangle || i is ShowText) {
+      placed = true;
+    } else if (!placed &&
+        (i is Write ||
+            i is RepeatChar ||
+            i is ShowDate ||
+            i is ShowTime ||
+            i is ShowFile)) {
+      return false;
+    }
+  }
+  return placed;
 }

@@ -6,6 +6,7 @@ String page(String ecran) => 'debut: a\npages:\n  a:\n    ecran:\n$ecran';
 
 void main() {
   macroTests();
+  resizeTests();
   test('quelles instructions se placent', () {
     for (final n in [
       'position',
@@ -207,36 +208,6 @@ void main() {
       );
     });
   });
-
-  group('dessiner un rectangle', () {
-    test('ajouté à la place voulue, avec sa taille et sa couleur', () {
-      final text = page('''
-      - efface
-      - ecrit: "x"
-''');
-      final r = addScreenRectangle(text, 'a', 1, 4, 6, 10, 3);
-      expect(r.index, 1);
-      expect(
-        r.text,
-        contains(
-          '      - efface\n'
-          '      - rectangle: {L: 4, C: 6, cols: 10, ligs: 3, '
-          'fond: bleu}\n'
-          '      - ecrit: "x"',
-        ),
-      );
-      final end = addScreenRectangle(text, 'a', 2, 1, 1, 40, 1, color: 'rouge');
-      expect(end.text, contains('cols: 40, ligs: 1, fond: rouge}'));
-    });
-
-    test('une taille que le serveur refuse : texte inchangé', () {
-      final text = page('      - efface\n');
-      expect(
-        () => addScreenRectangle(text, 'a', 1, 4, 35, 10, 3),
-        throwsA(isA<EditException>()),
-      );
-    });
-  });
 }
 
 /// Placer ou déplacer un appel de macro : par ses paramètres `L` et `C`.
@@ -355,5 +326,104 @@ pages:
       () => shiftScreenItem(text, 'a', 0, 1, 1),
       throwsA(isA<EditException>()),
     );
+  });
+}
+
+/// Régler la taille : `ligs` et `cols`.
+void resizeTests() {
+  const base = r'''
+debut: a
+macros:
+  barre:
+    parametres:
+      - {nom: L, type: entier, defaut: 2}
+      - {nom: cols, type: entier, defaut: 4, min: 2, max: 12}
+    ecran:
+      - rectangle: {L: $1, C: 1, cols: $2, ligs: 1, fond: rouge}
+  fixe:
+    parametres:
+      - {nom: L, type: entier, defaut: 2}
+    ecran:
+      - position: {L: $1, C: 1}
+pages:
+  a:
+    ecran:
+''';
+  Service svc(String calls) => Service.parseString('$base$calls');
+
+  test('quels côtés se règlent', () {
+    final s = svc(
+      '      - rectangle: {L: 1, C: 1, cols: 2, ligs: 2, fond: bleu}\n'
+      '      - macro: [barre]\n'
+      '      - macro: [fixe]\n'
+      '      - efface\n',
+    );
+    final items = screenItems(
+      '$base      - rectangle: {L: 1, C: 1, cols: 2, ligs: 2, fond: bleu}\n'
+          '      - macro: [barre]\n      - macro: [fixe]\n      - efface\n',
+      'a',
+    );
+    SizeAxes? axes(int i) => screenItemSizeAxes(
+      items[i],
+      s.macros[macroCallName(items[i].text) ?? ''],
+    );
+    expect(axes(0), (ligs: true, cols: true));
+    expect(axes(1), (ligs: false, cols: true));
+    expect(axes(2), isNull);
+    expect(axes(3), isNull);
+  });
+
+  test('un rectangle : ligs et cols, bornés par l\'écran', () {
+    const text =
+        '$base      - rectangle: {L: 20, C: 30, cols: 4, ligs: 2, fond: bleu}\n';
+    expect(
+      resizeScreenItem(text, 'a', 0, 1, 3),
+      contains('{L: 20, C: 30, cols: 7, ligs: 3, fond: bleu}'),
+    );
+    expect(
+      resizeScreenItem(text, 'a', 0, 100, 100),
+      contains('{L: 20, C: 30, cols: 11, ligs: 5, fond: bleu}'),
+    );
+    expect(
+      resizeScreenItem(text, 'a', 0, -100, -100),
+      contains('cols: 1, ligs: 1'),
+    );
+  });
+
+  test('un paragraphe', () {
+    const text =
+        '$base      - paragraphe: {valeur: "x", L: 2, ligs: 3, C: 2, cols: 10}\n';
+    expect(
+      resizeScreenItem(text, 'a', 0, 2, -4),
+      contains('ligs: 5, C: 2, cols: 6}'),
+    );
+  });
+
+  test('une macro : bornes du paramètre, et un côté absent est laissé', () {
+    const text = '$base      - macro: [barre, 5, 6]\n';
+    expect(
+      resizeScreenItem(text, 'a', 0, 4, 2),
+      contains('- macro: [barre, 5, 8]'),
+    );
+    expect(
+      resizeScreenItem(text, 'a', 0, 0, 100),
+      contains('- macro: [barre, 5, 12]'),
+    );
+    expect(
+      resizeScreenItem(text, 'a', 0, 0, -100),
+      contains('- macro: [barre, 5, 2]'),
+    );
+  });
+
+  test('refus : macro sans taille, instruction sans taille, expression', () {
+    const text =
+        '$base      - macro: [fixe]\n      - efface\n'
+        '      - rectangle: {L: 1, C: 1, cols: "\$(1 + 1)", ligs: 1, fond: bleu}\n';
+    for (final i in [0, 1, 2]) {
+      expect(
+        () => resizeScreenItem(text, 'a', i, 1, 1),
+        throwsA(isA<EditException>()),
+      );
+    }
   });
 }
