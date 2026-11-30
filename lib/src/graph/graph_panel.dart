@@ -1261,6 +1261,35 @@ class _GraphPanelState extends State<GraphPanel> {
     );
   }
 
+  /// Le nombre d'octets envoyés au terminal pour afficher la page [name].
+  Widget _byteCount(Service service, String name) {
+    final n = pageByteCount(
+      service,
+      service.pages[name]!,
+      variables: _testVars,
+      source: AssetsScope.of(context),
+    );
+    if (n == null) return const SizedBox.shrink();
+    final digits = '$n';
+    final grouped = digits.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+$)'),
+      (_) => '\u202f',
+    );
+    return Tooltip(
+      message:
+          'Octets envoyés au terminal pour afficher la page (écran et zone de '
+          'saisie)',
+      child: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Text(
+          '$grouped octets',
+          key: const Key('page-bytes'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+
   Widget _details(String name, {bool pageMode = false}) {
     final graph = widget.graph;
     final node = graph.nodes[name]!;
@@ -1302,6 +1331,8 @@ class _GraphPanelState extends State<GraphPanel> {
                       padding: const EdgeInsets.only(right: 8),
                       child: Text(name, style: theme.textTheme.titleMedium),
                     ),
+                    if (pageMode && widget.service?.pages[name] != null)
+                      _byteCount(widget.service!, name),
                     if (widget.onGoToPage != null)
                       TextButton.icon(
                         onPressed: () => widget.onGoToPage!(

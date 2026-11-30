@@ -56,6 +56,29 @@ AssetReader previewAssets(
   };
 }
 
+/// Le nombre d'octets que le serveur envoie au terminal pour afficher [page] :
+/// son écran, la zone de saisie et le curseur (pas l'écran d'initialisation, envoyé
+/// une fois à la connexion). `null` si la page ne se rend pas.
+int? pageByteCount(
+  Service service,
+  ServicePage page, {
+  Map<String, String> variables = const {},
+  DateTime? now,
+  AssetSource? source,
+}) {
+  try {
+    return renderPage(
+      page,
+      assets: previewAssets(source, <String>[], <String, String>{}),
+      now: now ?? DateTime.now(),
+      variables: variables,
+      init: service.initScreen,
+    ).bytes.length;
+  } on Object {
+    return null;
+  }
+}
+
 /// Rend [page] du [service] dans un nouveau terminal Minitel.
 PagePreviewData renderPreview(
   Service service,
