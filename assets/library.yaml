@@ -94,7 +94,9 @@ macros:
                 ecran:
                   - ecrit: "{"
             # La bande.
-            - repete: {caractere: " ", nombre: $4}
+            - repete: {caractere: " ", nombre: $($4 - 1)}
+            - couleur: {fond: noir, encre: rouge}
+            - ecrit: " "
             # Le bord de droite.
             - couleur: {encre: blanc}
             - inversion: inactif
