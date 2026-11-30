@@ -15,6 +15,7 @@ import 'graph/graph_panel.dart';
 import 'history.dart';
 import 'settings.dart';
 import 'split_handle.dart';
+import 'web_files.dart' show FileErrors, WebFileAccess;
 import 'graph/layout.dart';
 import 'graph/page_lines.dart';
 import 'graph/service_edit.dart';
@@ -112,6 +113,12 @@ class _EditorPageState extends State<EditorPage> {
   void initState() {
     super.initState();
     _text.addListener(_edited);
+    // Une écriture qui échoue après coup (un asset dans le dossier du navigateur).
+    final files = widget.files;
+    if (files is WebFileAccess) files.chooser = _chooseYaml;
+    if (files is FileErrors) {
+      _errors = (files as FileErrors).errors.listen(_tell);
+    }
     FocusManager.instance.addListener(_focusChanged);
     _useGraph(_diagnostics);
     _oldKeyNames = _countOldKeyNames(_initialText);
@@ -165,6 +172,7 @@ class _EditorPageState extends State<EditorPage> {
     FocusManager.instance.removeListener(_focusChanged);
     _exitListener?.dispose();
     _watch?.cancel();
+    _errors?.cancel();
     _pageFocus.dispose();
     _text.dispose();
     super.dispose();
@@ -398,6 +406,7 @@ class _EditorPageState extends State<EditorPage> {
   /// Le fichier ouvert est surveillé : quelqu'un d'autre (un autre éditeur, git)
   /// peut le changer.
   StreamSubscription<void>? _watch;
+  StreamSubscription<String>? _errors;
   String? _watched;
 
   /// Le dernier texte vu sur le disque et laissé de côté (« garder ma version ») :
@@ -561,6 +570,24 @@ class _EditorPageState extends State<EditorPage> {
 
   Future<void> _new() async {
     if (await _confirmDiscard()) _load('service.yaml', newServiceText);
+  }
+
+  /// Plusieurs fichiers YAML dans le dossier ouvert : on demande lequel.
+  Future<String?> _chooseYaml(String folder, List<String> files) {
+    return showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Quel fichier ouvrir dans « $folder » ?'),
+        children: [
+          for (final f in files)
+            SimpleDialogOption(
+              key: Key('yaml-choice-$f'),
+              onPressed: () => Navigator.pop(context, f),
+              child: Text(f),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _open() async {
@@ -735,7 +762,9 @@ class _EditorPageState extends State<EditorPage> {
                         onPressed: _new,
                       ),
                       IconButton(
-                        tooltip: 'Ouvrir',
+                        tooltip: widget.files is WebFileAccess
+                            ? 'Ouvrir un dossier de service'
+                            : 'Ouvrir',
                         icon: const Icon(Icons.folder_open),
                         onPressed: _open,
                       ),

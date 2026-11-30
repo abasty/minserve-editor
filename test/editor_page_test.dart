@@ -89,7 +89,7 @@ class FakeFiles implements FileAccess {
 
 Future<void> pumpEditor(
   WidgetTester tester,
-  FakeFiles files, {
+  FileAccess files, {
   OpenedFile? file,
   String? message,
   bool guardClose = false,

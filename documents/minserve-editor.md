@@ -746,3 +746,34 @@ Classées de la plus utile à la plus lourde ; aucune n'est décidée.
 Les étapes D se glissent entre les étapes 8 et 9 du §8 selon l'envie ; D1 et D2 n'ont aucune dépendance avec les
 mingets. Tests : `DesktopFileAccess` se teste avec un dossier temporaire (pas d'interface graphique) ; le
 reste réutilise les doubles `FakeFiles` existants.
+
+## 12. Le navigateur : un dossier en place (Chrome, Edge)
+
+Le navigateur ne montait aucun fichier : on importait un YAML et on le téléchargeait. Avec l'API « File System
+Access » (`showDirectoryPicker`, Chrome, Edge, Opera), la personne choisit le **dossier du service** et
+l'éditeur y lit et y écrit comme sur le bureau : `service.yaml` en place, et le dossier `assets/`. Les autres
+navigateurs (Firefox, Safari) gardent l'import et le téléchargement (`BrowserFileAccess`). Ce dossier peut être
+n'importe quel dossier local, y compris un montage `sshfs` d'un serveur. L'application peut être servie par
+GitHub Pages : rien ne tourne côté serveur.
+
+- **`DirectoryBackend`** (`directory_backend.dart`) : le dossier vu comme un petit système de fichiers
+  (lister, lire, écrire, supprimer, date), avec des chemins relatifs. `FsaDirectory` (`fsa_web.dart`,
+  `dart:js_interop`, compilé pour le web seulement) l'implémente avec les poignées du navigateur ; l'écriture
+  passe par `createWritable` : le navigateur n'installe le fichier qu'à `close`, jamais à moitié écrit.
+  `MemoryBackend` (`test/support_memory_backend.dart`) sert aux essais.
+- **`WebFileAccess`** (`web_files.dart`) : `open()` choisit un dossier et ouvre le seul fichier `.yaml` ; s'il y en a plusieurs, une
+  liste (`chooser`, fenêtre de l'éditeur ; `service.yaml` en premier) demande lequel, et sans liste c'est
+  `service.yaml`, sinon une erreur qui le dit ; « Enregistrer » le réécrit en place ; un nouveau service ou
+  « Enregistrer sous » demande un dossier et ne remplace jamais un fichier existant sans le dire. Les « chemins »
+  (`web:<n>/service.yaml`) ne valent que pendant la session du navigateur. Les modifications faites ailleurs sont
+  vues par une relecture de la date du fichier toutes les 2 s (le navigateur n'envoie pas d'événement).
+- **`WebAssets`** : les fichiers de `assets/` sont lus en mémoire à l'ouverture (les aperçus lisent sans
+  attendre ; `AssetSource` est synchrone) ; un ajout ou une suppression est faite en mémoire tout de suite, puis
+  écrite dans le dossier dans l'ordre ; une écriture qui échoue arrive par `FileErrors.errors` (message dans
+  la barre d'état). Un autre dossier d'assets se choisit comme sur le bureau.
+- **Tests** : `web_files_test.dart` (dossier en mémoire, dans la machine virtuelle) et `fsa_web_test.dart`
+  (`flutter test --platform chrome` : le vrai `FsaDirectory` sur le système de fichiers privé du navigateur,
+  sans fenêtre de choix). **Non essayé à la main** : la fenêtre de choix du dossier et la confirmation
+  d'accès de Chrome, ni l'hébergement sur GitHub Pages.
+- **À faire** : garder la poignée du dossier d'une session à l'autre (IndexedDB) avec un bouton « Rouvrir le
+  dossier » (Chrome redemande l'accès, par un clic) ; liste des fichiers récents ; déploiement sur GitHub Pages.
