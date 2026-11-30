@@ -34,6 +34,10 @@ class GraphEditing {
 
 /// Le graphe des pages d'un service : une case par page, une flèche par
 /// transition. Toucher une page la sélectionne et met ses flèches en avant.
+/// Les limites du zoom de la vue graphe.
+const _minZoom = 0.15;
+const _maxZoom = 2.5;
+
 enum _PageTab { overview, rules, input, access, screen, preview }
 
 /// Ce que montre l'aperçu d'une page quand une instruction est choisie.
@@ -190,6 +194,41 @@ class _GraphPanelState extends State<GraphPanel> {
       ..translateByDouble(
         (_viewport.width - size.width * scale) / 2,
         (_viewport.height - size.height * scale) / 2,
+        0,
+        1,
+      )
+      ..scaleByDouble(scale, scale, 1, 1);
+  }
+
+  /// Zoome de [factor] autour du centre de la vue (limites de l'`InteractiveViewer`).
+  void _zoomBy(double factor) {
+    if (_viewport.isEmpty) return;
+    final scale = _view.value.getMaxScaleOnAxis();
+    final target = (scale * factor).clamp(_minZoom, _maxZoom);
+    final f = target / scale;
+    final c = _viewport.center(Offset.zero);
+    _view.value =
+        (Matrix4.identity()
+          ..translateByDouble(c.dx, c.dy, 0, 1)
+          ..scaleByDouble(f, f, 1, 1)
+          ..translateByDouble(-c.dx, -c.dy, 0, 1)) *
+        _view.value;
+  }
+
+  /// Zoome sur la page sélectionnée : elle est centrée et occupe environ le tiers
+  /// de la vue.
+  void _zoomToSelection() {
+    final name = _selected;
+    final rect = name == null ? null : widget.layout.rects[name];
+    if (rect == null || _viewport.isEmpty) return;
+    final scale = min(
+      _viewport.width / (rect.width * 3),
+      _viewport.height / (rect.height * 3),
+    ).clamp(_minZoom, _maxZoom);
+    _view.value = Matrix4.identity()
+      ..translateByDouble(
+        _viewport.width / 2 - rect.center.dx * scale,
+        _viewport.height / 2 - rect.center.dy * scale,
         0,
         1,
       )
@@ -556,8 +595,8 @@ class _GraphPanelState extends State<GraphPanel> {
                   child: InteractiveViewer(
                     transformationController: _view,
                     constrained: false,
-                    minScale: 0.15,
-                    maxScale: 2.5,
+                    minScale: _minZoom,
+                    maxScale: _maxZoom,
                     boundaryMargin: const EdgeInsets.all(600),
                     child: SizedBox.fromSize(
                       size: widget.layout.size,
@@ -1122,6 +1161,25 @@ class _GraphPanelState extends State<GraphPanel> {
               onPressed: _addPage,
             ),
           IconButton(
+            key: const Key('zoom-out'),
+            tooltip: 'Dézoomer',
+            icon: const Icon(Icons.zoom_out),
+            onPressed: () => _zoomBy(1 / 1.25),
+          ),
+          IconButton(
+            key: const Key('zoom-in'),
+            tooltip: 'Zoomer',
+            icon: const Icon(Icons.zoom_in),
+            onPressed: () => _zoomBy(1.25),
+          ),
+          IconButton(
+            key: const Key('zoom-selection'),
+            tooltip: 'Zoomer sur la page sélectionnée',
+            icon: const Icon(Icons.center_focus_strong_outlined),
+            onPressed: _selected == null ? null : _zoomToSelection,
+          ),
+          IconButton(
+            key: const Key('fit-all'),
             tooltip: 'Tout voir',
             icon: const Icon(Icons.fit_screen),
             onPressed: _fit,
