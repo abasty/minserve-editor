@@ -23,4 +23,45 @@ void main() {
     expect(codeText(tester), contains('debut: d'));
     expect(find.textContaining('demo.yml'), findsWidgets);
   });
+
+  testWidgets('Dossiers récents : rouvrir un dossier gardé', (tester) async {
+    final store = MemoryFolderStore();
+    final backend = MemoryBackend('exemple', {
+      'service.yaml': 'debut: a\npages:\n  a:\n    ecran: [efface]\n',
+    });
+    // Une session passée a ouvert ce dossier.
+    await WebFileAccess(() async => backend, store: store).open();
+    await pumpEditor(tester, WebFileAccess(() async => null, store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recent-folders')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('recent-folder-exemple/service.yaml')),
+    );
+    await tester.pumpAndSettle();
+    expect(codeText(tester), contains('debut: a'));
+    // Vider la liste.
+    await tester.tap(find.byKey(const Key('recent-folders')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recent-folders-clear')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('recent-folders')), findsNothing);
+    expect(await store.load(), isEmpty);
+  });
+
+  testWidgets('Dossiers récents : accès refusé, un message', (tester) async {
+    final store = MemoryFolderStore();
+    final backend = MemoryBackend('exemple', {'service.yaml': 'debut: a\n'});
+    await WebFileAccess(() async => backend, store: store).open();
+    backend.access = false;
+    await pumpEditor(tester, WebFileAccess(() async => null, store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recent-folders')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('recent-folder-exemple/service.yaml')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Accès refusé'), findsOneWidget);
+  });
 }

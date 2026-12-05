@@ -15,7 +15,7 @@ import 'graph/graph_panel.dart';
 import 'history.dart';
 import 'settings.dart';
 import 'split_handle.dart';
-import 'web_files.dart' show FileErrors, WebFileAccess;
+import 'web_files.dart' show FileErrors, RecentFolder, WebFileAccess;
 import 'graph/layout.dart';
 import 'graph/page_lines.dart';
 import 'graph/service_edit.dart';
@@ -115,7 +115,10 @@ class _EditorPageState extends State<EditorPage> {
     _text.addListener(_edited);
     // Une écriture qui échoue après coup (un asset dans le dossier du navigateur).
     final files = widget.files;
-    if (files is WebFileAccess) files.chooser = _chooseYaml;
+    if (files is WebFileAccess) {
+      files.chooser = _chooseYaml;
+      unawaited(_refreshWebRecents());
+    }
     if (files is FileErrors) {
       _errors = (files as FileErrors).errors.listen(_tell);
     }
@@ -529,6 +532,30 @@ class _EditorPageState extends State<EditorPage> {
     if (parts.isNotEmpty) _tell(parts.join(' — '));
   }
 
+  /// Les dossiers que le navigateur a gardés (liste « récents » du web).
+  List<RecentFolder> _webRecents = const [];
+
+  Future<void> _refreshWebRecents() async {
+    final files = widget.files;
+    if (files is! WebFileAccess) return;
+    final recents = await files.recentFolders();
+    if (mounted) setState(() => _webRecents = recents);
+  }
+
+  /// Rouvre un dossier gardé : le navigateur redemande l'accès (par ce clic).
+  Future<void> _openWebRecent(RecentFolder recent) async {
+    final files = widget.files;
+    if (files is! WebFileAccess) return;
+    if (!await _confirmDiscard()) return;
+    try {
+      final file = await files.reopen(recent);
+      _load(file.name, file.text, path: file.path);
+    } on FileAccessException catch (e) {
+      _tell(e.message);
+    }
+    await _refreshWebRecents();
+  }
+
   Future<void> _openRecent(String path) async {
     if (!await _confirmDiscard()) return;
     try {
@@ -598,6 +625,7 @@ class _EditorPageState extends State<EditorPage> {
     } on FileAccessException catch (e) {
       _tell(e.message);
     }
+    await _refreshWebRecents();
   }
 
   /// Enregistre le texte : en place si on connaît le fichier (bureau), sinon
@@ -623,6 +651,7 @@ class _EditorPageState extends State<EditorPage> {
     } on FileAccessException catch (e) {
       _tell(e.message);
     }
+    await _refreshWebRecents();
   }
 
   @override
@@ -768,7 +797,40 @@ class _EditorPageState extends State<EditorPage> {
                         icon: const Icon(Icons.folder_open),
                         onPressed: _open,
                       ),
-                      if (widget.files.savesInPlace &&
+                      if (_webRecents.isNotEmpty)
+                        PopupMenuButton<Object>(
+                          key: const Key('recent-folders'),
+                          tooltip: 'Dossiers récents (rouvrir)',
+                          icon: const Icon(Icons.history),
+                          onSelected: (recent) {
+                            if (recent is! RecentFolder) {
+                              (widget.files as WebFileAccess)
+                                  .clearRecentFolders()
+                                  .then((_) => _refreshWebRecents());
+                            } else {
+                              _openWebRecent(recent);
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            for (final r in _webRecents)
+                              PopupMenuItem(
+                                key: Key('recent-folder-${r.folder}/${r.file}'),
+                                value: r,
+                                child: Text(
+                                  '${r.folder}/${r.file}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            const PopupMenuDivider(),
+                            const PopupMenuItem(
+                              key: Key('recent-folders-clear'),
+                              value: 'clear',
+                              child: Text('Vider la liste'),
+                            ),
+                          ],
+                        ),
+                      if (widget.files is! WebFileAccess &&
+                          widget.files.savesInPlace &&
                           _settings.recent.isNotEmpty)
                         PopupMenuButton<String>(
                           key: const Key('recent'),

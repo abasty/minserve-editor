@@ -7,7 +7,7 @@ import 'web_files.dart';
 /// le service est ouvert et enregistré en place avec ses assets ; sinon, le
 /// fichier se choisit et s'enregistre par téléchargement.
 FileAccess platformFileAccess() => directoryPickerSupported
-    ? WebFileAccess(pickBrowserDirectory)
+    ? WebFileAccess(pickBrowserDirectory, store: IdbFolderStore())
     : const BrowserFileAccess();
 
 /// Le fichier nommé sur la ligne de commande : jamais dans le navigateur.

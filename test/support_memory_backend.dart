@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:minserve_editor/src/directory_backend.dart';
+import 'package:minserve_editor/src/web_files.dart';
 
 /// Un dossier en mémoire, pour les essais.
 class MemoryBackend implements DirectoryBackend {
@@ -17,6 +18,15 @@ class MemoryBackend implements DirectoryBackend {
   final String name;
   final files = <String, Uint8List>{};
   final stamps = <String, DateTime>{};
+
+  /// Faux : le droit d'accès est refusé (un dossier gardé d'une session à l'autre).
+  bool access = true;
+
+  @override
+  Future<bool> requestAccess() async => access;
+
+  @override
+  Future<bool> isSame(DirectoryBackend other) async => identical(this, other);
 
   /// Si défini, toute écriture échoue avec ce message.
   String? failWrites;
@@ -59,4 +69,22 @@ class MemoryBackend implements DirectoryBackend {
 
   @override
   Future<DateTime?> modified(String path) async => stamps[path];
+}
+
+/// Les dossiers gardés, en mémoire.
+class MemoryFolderStore implements FolderStore {
+  final items = <String, RecentFolder>{};
+
+  @override
+  Future<List<RecentFolder>> load() async =>
+      items.values.toList()..sort((a, b) => b.used.compareTo(a.used));
+
+  @override
+  Future<void> put(RecentFolder folder) async => items[folder.id] = folder;
+
+  @override
+  Future<void> remove(String id) async => items.remove(id);
+
+  @override
+  Future<void> clear() async => items.clear();
 }

@@ -32,4 +32,12 @@ abstract interface class DirectoryBackend {
 
   /// La date de dernière modification de [path] ; `null` s'il n'existe pas.
   Future<DateTime?> modified(String path);
+
+  /// Le droit de lire et d'écrire est-il (encore) donné ? Pour un dossier gardé
+  /// d'une session à l'autre, le navigateur le redemande : cet appel doit alors
+  /// venir d'un geste de la personne (un clic).
+  Future<bool> requestAccess();
+
+  /// [other] est-il le même dossier ?
+  Future<bool> isSame(DirectoryBackend other);
 }

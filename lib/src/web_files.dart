@@ -16,6 +16,43 @@ typedef ChooseFile = Future<String?> Function(
   List<String> files,
 );
 
+/// Un dossier de service ouvert dans une session passée, gardé par le navigateur.
+class RecentFolder {
+  const RecentFolder({
+    required this.id,
+    required this.file,
+    required this.backend,
+    required this.used,
+  });
+
+  final String id;
+
+  /// Le fichier de service ouvert dans ce dossier.
+  final String file;
+  final DirectoryBackend backend;
+  final DateTime used;
+
+  /// Le nom du dossier.
+  String get folder => backend.name;
+}
+
+/// Là où les dossiers ouverts sont gardés d'une session à l'autre (IndexedDB dans
+/// le navigateur, qui sait garder les poignées de dossier).
+abstract interface class FolderStore {
+  /// Les dossiers gardés, le plus récent d'abord.
+  Future<List<RecentFolder>> load();
+
+  /// Garde (ou met à jour) ce dossier.
+  Future<void> put(RecentFolder folder);
+
+  Future<void> remove(String id);
+
+  Future<void> clear();
+}
+
+/// Au plus ce nombre de dossiers sont gardés.
+const maxRecentFolders = 8;
+
 /// Une source de messages d'erreur qui arrivent après coup (une écriture qui
 /// échoue après qu'on a rendu la main) : l'éditeur les montre.
 abstract interface class FileErrors {
@@ -38,9 +75,16 @@ class _Session {
 /// `assets/`, comme sur le bureau. Les chemins que ce système donne n'ont de sens
 /// que pendant la session du navigateur.
 class WebFileAccess implements FileAccess, FileErrors {
-  WebFileAccess(this._pick, {this.pollInterval = const Duration(seconds: 2)});
+  WebFileAccess(
+    this._pick, {
+    this.pollInterval = const Duration(seconds: 2),
+    this.store,
+  });
 
   final PickDirectory _pick;
+
+  /// Les dossiers ouverts, gardés d'une session à l'autre ; `null` : aucun.
+  final FolderStore? store;
 
   /// Pour choisir parmi plusieurs fichiers YAML ; sans lui, on prend
   /// `service.yaml` ou le seul fichier, sinon c'est une erreur.
@@ -119,7 +163,97 @@ class WebFileAccess implements FileAccess, FileErrors {
     final session = _Session(backend, fileName, assets);
     session.lastModified = await backend.modified(fileName);
     _sessions['$_prefix${_newId()}/$fileName'] = session;
+    await _remember(backend, fileName);
     return session;
+  }
+
+  /// Garde le dossier pour la prochaine session (sans jamais faire échouer
+  /// l'ouverture : un navigateur qui refuse de garder, c'est seulement dommage).
+  Future<void> _remember(DirectoryBackend backend, String fileName) async {
+    final store = this.store;
+    if (store == null) return;
+    try {
+      final known = await store.load();
+      var id = '${DateTime.now().microsecondsSinceEpoch}';
+      for (final k in known) {
+        if (k.file == fileName && await k.backend.isSame(backend)) id = k.id;
+      }
+      await store.put(
+        RecentFolder(
+          id: id,
+          file: fileName,
+          backend: backend,
+          used: DateTime.now(),
+        ),
+      );
+      final all = await store.load();
+      for (final old in all.skip(maxRecentFolders)) {
+        await store.remove(old.id);
+      }
+    } on Object {
+      // Pas gardé : on ne le retrouvera pas dans la liste, c'est tout.
+    }
+  }
+
+  /// Les dossiers ouverts dans les sessions passées, le plus récent d'abord.
+  Future<List<RecentFolder>> recentFolders() async {
+    try {
+      return await store?.load() ?? const [];
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// Rouvre un dossier gardé. À appeler depuis un geste de la personne (un clic) :
+  /// le navigateur lui redemande l'accès. Rend le fichier, ou lève
+  /// [FileAccessException] (accès refusé, dossier ou fichier disparu).
+  Future<OpenedFile> reopen(RecentFolder recent) async {
+    final backend = recent.backend;
+    if (!await backend.requestAccess()) {
+      throw FileAccessException(
+        'Accès refusé au dossier « ${backend.name} » : il faut autoriser '
+        'l\'éditeur à y lire et écrire.',
+      );
+    }
+    final Uint8List? bytes;
+    try {
+      bytes = await backend.read(recent.file);
+    } on Object catch (e) {
+      await _forget(recent);
+      throw FileAccessException(
+        'Dossier « ${backend.name} » illisible : $e. Il est retiré de la liste.',
+      );
+    }
+    if (bytes == null) {
+      await _forget(recent);
+      throw FileAccessException(
+        '« ${recent.file} » n\'existe plus dans « ${backend.name} » : '
+        'retiré de la liste.',
+      );
+    }
+    final session = await _register(backend, recent.file);
+    return OpenedFile(
+      recent.file,
+      utf8.decode(bytes, allowMalformed: true),
+      path: _pathOf(session),
+    );
+  }
+
+  Future<void> _forget(RecentFolder recent) async {
+    try {
+      await store?.remove(recent.id);
+    } on Object {
+      // Sans importance.
+    }
+  }
+
+  /// Vide la liste des dossiers gardés.
+  Future<void> clearRecentFolders() async {
+    try {
+      await store?.clear();
+    } on Object {
+      // Sans importance.
+    }
   }
 
   String _pathOf(_Session session) =>

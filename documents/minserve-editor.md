@@ -775,5 +775,13 @@ GitHub Pages : rien ne tourne côté serveur.
   (`flutter test --platform chrome` : le vrai `FsaDirectory` sur le système de fichiers privé du navigateur,
   sans fenêtre de choix). **Non essayé à la main** : la fenêtre de choix du dossier et la confirmation
   d'accès de Chrome, ni l'hébergement sur GitHub Pages.
-- **À faire** : garder la poignée du dossier d'une session à l'autre (IndexedDB) avec un bouton « Rouvrir le
-  dossier » (Chrome redemande l'accès, par un clic) ; liste des fichiers récents ; déploiement sur GitHub Pages.
+- **Dossiers gardés d'une session à l'autre** : chaque dossier ouvert ou enregistré est gardé dans IndexedDB
+  (`IdbFolderStore`, qui sait ranger les poignées de dossier ; `FolderStore` côté logique ; 8 au plus, le plus
+  récent d'abord, un même dossier et fichier une seule fois : `DirectoryBackend.isSame`). L'icône d'historique
+  de la barre liste les « dossier/fichier » gardés ; en choisir un appelle `WebFileAccess.reopen`, qui demande
+  l'accès (`requestAccess` : `queryPermission` puis `requestPermission`, ce dernier exige le clic) puis ouvre le
+  fichier, ses assets compris. Accès refusé : message, le dossier reste ; dossier ou fichier disparu : message
+  et retrait de la liste ; « Vider la liste » l'efface. Le test `fsa_web_test.dart` relit les poignées par une
+  seconde connexion à la base. **Non essayé à la main** : la demande d'accès de Chrome (« Autoriser à chaque
+  visite » selon la version).
+- **À faire** : déploiement sur GitHub Pages.

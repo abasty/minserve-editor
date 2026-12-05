@@ -96,4 +96,50 @@ void main() {
       );
     },
   );
+
+  test(
+    'IndexedDB garde les poignées de dossier d\'une session à l\'autre',
+    () async {
+      final dir = await scratch('essai-3');
+      await dir.write(
+        'service.yaml',
+        Uint8List.fromList('debut: a\n'.codeUnits),
+      );
+      final store = IdbFolderStore(dbName: 'essai-minserve');
+      await store.clear();
+      expect(await store.load(), isEmpty);
+      await store.put(
+        RecentFolder(
+          id: 'a',
+          file: 'service.yaml',
+          backend: dir,
+          used: DateTime(2026, 1, 2),
+        ),
+      );
+      await store.put(
+        RecentFolder(
+          id: 'b',
+          file: 'autre.yaml',
+          backend: dir,
+          used: DateTime(2026, 1, 3),
+        ),
+      );
+      // Une autre connexion à la base : ce que garde le navigateur.
+      final again = await IdbFolderStore(dbName: 'essai-minserve').load();
+      expect(again.map((r) => r.id), ['b', 'a']);
+      expect(again.last.file, 'service.yaml');
+      expect(again.last.folder, 'essai-3');
+      // La poignée relue donne accès au même dossier.
+      expect(await again.last.backend.requestAccess(), isTrue);
+      expect(await again.last.backend.isSame(dir), isTrue);
+      expect(
+        String.fromCharCodes((await again.last.backend.read('service.yaml'))!),
+        'debut: a\n',
+      );
+      await store.remove('b');
+      expect((await store.load()).map((r) => r.id), ['a']);
+      await store.clear();
+      expect(await store.load(), isEmpty);
+    },
+  );
 }

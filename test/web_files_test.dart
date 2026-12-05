@@ -107,6 +107,97 @@ void main() {
     expect(asked, isFalse);
   });
 
+  group('dossiers gardés d\'une session à l\'autre', () {
+    test('ouvrir ou enregistrer garde le dossier, une seule fois', () async {
+      final store = MemoryFolderStore();
+      final backend = folder();
+      final files = WebFileAccess(() async => backend, store: store);
+      await files.open();
+      await files.open();
+      final recents = await files.recentFolders();
+      expect(recents, hasLength(1));
+      expect(recents.single.folder, 'svc');
+      expect(recents.single.file, 'service.yaml');
+      // Un nouveau service enregistré est gardé aussi.
+      final neuf = MemoryBackend('neuf');
+      final other = WebFileAccess(() async => neuf, store: store);
+      await other.save('service.yaml', 'debut: a\n');
+      expect(await files.recentFolders(), hasLength(2));
+    });
+
+    test('rouvrir : l\'accès est redemandé, puis tout marche', () async {
+      final store = MemoryFolderStore();
+      final backend = folder();
+      await WebFileAccess(() async => backend, store: store).open();
+      // Une autre session (autre objet) : rien en mémoire que le magasin.
+      final files = WebFileAccess(() async => null, store: store);
+      final recent = (await files.recentFolders()).single;
+      final file = await files.reopen(recent);
+      expect(file.name, 'service.yaml');
+      expect(file.text, 'debut: a\n');
+      expect(files.assetsFor(file.path)!.list(), ['accueil.vdt', 'sous/b.vdt']);
+      await files.save('service.yaml', 'debut: n\n', path: file.path);
+      expect(
+        String.fromCharCodes(backend.files['service.yaml']!),
+        'debut: n\n',
+      );
+    });
+
+    test('accès refusé : un message, le dossier reste dans la liste', () async {
+      final store = MemoryFolderStore();
+      final backend = folder();
+      await WebFileAccess(() async => backend, store: store).open();
+      backend.access = false;
+      final files = WebFileAccess(() async => null, store: store);
+      await expectLater(
+        files.reopen((await files.recentFolders()).single),
+        throwsA(
+          isA<FileAccessException>().having(
+            (e) => e.message,
+            'message',
+            contains('Accès refusé'),
+          ),
+        ),
+      );
+      expect(await files.recentFolders(), hasLength(1));
+    });
+
+    test('fichier disparu : message, retiré de la liste', () async {
+      final store = MemoryFolderStore();
+      final backend = folder();
+      await WebFileAccess(() async => backend, store: store).open();
+      backend.files.remove('service.yaml');
+      final files = WebFileAccess(() async => null, store: store);
+      await expectLater(
+        files.reopen((await files.recentFolders()).single),
+        throwsA(isA<FileAccessException>()),
+      );
+      expect(await files.recentFolders(), isEmpty);
+    });
+
+    test('au plus $maxRecentFolders dossiers, vider la liste', () async {
+      final store = MemoryFolderStore();
+      for (var i = 0; i < maxRecentFolders + 3; i++) {
+        final b = MemoryBackend('d$i', {'service.yaml': 'debut: a\n'});
+        await WebFileAccess(() async => b, store: store).open();
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+      final files = WebFileAccess(() async => null, store: store);
+      final recents = await files.recentFolders();
+      expect(recents, hasLength(maxRecentFolders));
+      // Le plus récent d'abord.
+      expect(recents.first.folder, 'd${maxRecentFolders + 2}');
+      await files.clearRecentFolders();
+      expect(await files.recentFolders(), isEmpty);
+    });
+
+    test('sans magasin : rien n\'est gardé, sans erreur', () async {
+      final files = WebFileAccess(() async => folder());
+      await files.open();
+      expect(await files.recentFolders(), isEmpty);
+    });
+  });
+
   test('enregistrer : le fichier est réécrit en place', () async {
     final backend = folder();
     final files = WebFileAccess(() async => backend);
