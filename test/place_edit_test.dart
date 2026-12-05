@@ -9,6 +9,7 @@ void main() {
   resizeTests();
   addAtTests();
   zoneTests();
+  formZoneTests();
   test('quelles instructions se placent', () {
     for (final n in [
       'position',
@@ -562,6 +563,73 @@ pages:
     expect(
       () => resizeInputZone(none, 'a', 1, 1),
       throwsA(isA<EditException>()),
+    );
+  });
+}
+
+/// Plusieurs zones de saisie (`zones`).
+void formZoneTests() {
+  const form = r'''
+debut: a
+pages:
+  a:
+    ecran: [efface]
+    entree:
+      zones:
+        - {nom: pseudo, L: 5, C: 10, cols: 6}
+        - {nom: texte, L: 8, C: 3, cols: 10, ligs: 3, max: 30}
+      validation: [envoi]
+    action:
+      saisies:
+        - {touche: envoi, suivant: a}
+''';
+
+  test('déplacer une zone de zones : la bonne, dans l\'écran', () {
+    final t = moveInputZone(form, 'a', 2, 5, zone: 1);
+    expect(
+      t,
+      contains('{nom: texte, L: 10, C: 8, cols: 10, ligs: 3, max: 30}'),
+    );
+    expect(t, contains('{nom: pseudo, L: 5, C: 10, cols: 6}'));
+    // Une zone de plusieurs lignes tient entre les lignes 1 et 24.
+    final far = moveInputZone(form, 'a', 100, 100, zone: 1);
+    expect(far, contains('L: 22, C: 31, cols: 10, ligs: 3'));
+    final near = moveInputZone(form, 'a', -100, -100, zone: 1);
+    expect(near, contains('L: 1, C: 1, cols: 10, ligs: 3'));
+    // Une zone d'une ligne peut aller sur la ligne d'état.
+    expect(
+      moveInputZone(form, 'a', -100, 0, zone: 0),
+      contains('{nom: pseudo, L: 0, C: 10, cols: 6}'),
+    );
+    expect(
+      () => moveInputZone(form, 'a', 1, 1, zone: 2),
+      throwsA(isA<EditException>()),
+    );
+  });
+
+  test('redimensionner une zone de zones : colonnes et lignes, max ramené', () {
+    final t = resizeInputZone(form, 'a', 2, 4, zone: 1);
+    expect(t, contains('{nom: texte, L: 8, C: 3, cols: 14, ligs: 5, max: 30}'));
+    final small = resizeInputZone(form, 'a', -1, -5, zone: 1);
+    // 5 colonnes sur 2 lignes : 10 cases, max 30 est ramené à 10.
+    expect(small, contains('cols: 5, ligs: 2, max: 10}'));
+    // Une zone d'une ligne gagne une clé `ligs` quand on l'agrandit.
+    final taller = resizeInputZone(form, 'a', 2, 0, zone: 0);
+    expect(taller, contains('{nom: pseudo, L: 5, C: 10, cols: 6, ligs: 3}'));
+    // Elle ne s'écrit pas si elle reste d'une ligne.
+    final same = resizeInputZone(form, 'a', 0, 2, zone: 0);
+    expect(same, contains('{nom: pseudo, L: 5, C: 10, cols: 8}'));
+    expect(
+      resizeInputZone(form, 'a', 100, 100, zone: 1),
+      contains('cols: 38, ligs: 17'),
+    );
+    // Moins de colonnes mais plus de lignes : chaque écriture reste valide.
+    final reshaped = resizeInputZone(form, 'a', 6, -5, zone: 1);
+    expect(reshaped, contains('cols: 5, ligs: 9, max: 30}'));
+    // Plus grand : `max` reste ce qu'il était.
+    expect(
+      resizeInputZone(form, 'a', 1, 1, zone: 1),
+      contains('cols: 11, ligs: 4, max: 30}'),
     );
   });
 }

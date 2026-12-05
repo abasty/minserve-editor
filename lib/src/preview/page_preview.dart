@@ -161,7 +161,7 @@ class PagePreview extends StatelessWidget {
     this.addZone = false,
     this.onAdd,
     this.onDelete,
-    this.zone,
+    this.zones = const [],
     this.hint,
   });
 
@@ -214,8 +214,8 @@ class PagePreview extends StatelessWidget {
   /// Suppr sur l'écran : supprimer l'élément choisi.
   final VoidCallback? onDelete;
 
-  /// La zone de saisie, désignable sur l'écran (voir `ScreenPick`).
-  final ScreenZone? zone;
+  /// Les zones de saisie, désignables sur l'écran (voir `ScreenPick`).
+  final List<ScreenZone> zones;
 
   /// Une phrase sous l'écran (ce que fait le prochain clic).
   final String? hint;
@@ -344,7 +344,7 @@ class PagePreview extends StatelessWidget {
                           addZone: addZone,
                           onAdd: onAdd,
                           onDelete: onDelete,
-                          zone: zone,
+                          zones: zones,
                           child: screen,
                         ),
                       ),

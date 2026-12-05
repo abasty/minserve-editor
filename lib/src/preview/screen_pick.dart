@@ -5,9 +5,19 @@ import 'package:flutter/services.dart';
 import '../graph/service_edit.dart' show SizeAxes;
 import 'cell_origins.dart';
 
-/// Le « numéro d'élément » de la zone de saisie de la page : elle se choisit, se
-/// déplace et se redimensionne comme une instruction de l'écran.
+/// Le « numéro d'élément » de la première zone de saisie de la page (la suivante
+/// est `kZoneItem - 1`...) : une zone se choisit, se déplace et se redimensionne
+/// comme une instruction de l'écran.
 const kZoneItem = -1000;
+
+/// Le numéro d'élément de la zone de saisie [index].
+int zoneItem(int index) => kZoneItem - index;
+
+/// Vrai si [item] est une zone de saisie, et non une instruction de l'écran.
+bool isZoneItem(int item) => item <= kZoneItem;
+
+/// Le numéro (à partir de 0) de la zone de saisie [item].
+int zoneIndex(int item) => kZoneItem - item;
 
 /// La zone de saisie sur l'écran : ses cases, et si elle peut aller de côté
 /// (une zone de message fait toute la largeur : seulement vers le haut et le bas).
@@ -17,6 +27,7 @@ typedef ScreenZone = ({
   int bottom,
   int right,
   bool sideways,
+  SizeAxes axes,
 });
 
 /// Colonnes et lignes de l'écran Minitel (la ligne 0 est celle du haut).
@@ -146,7 +157,7 @@ class ScreenPick extends StatefulWidget {
     this.addZone = false,
     this.onAdd,
     this.onDelete,
-    this.zone,
+    this.zones = const [],
   });
 
   final CellOrigins origins;
@@ -184,9 +195,9 @@ class ScreenPick extends StatefulWidget {
   /// Suppr (ou Retour arrière) sur l'écran, quand un élément est choisi.
   final VoidCallback? onDelete;
 
-  /// La zone de saisie visible de la page, ou `null` : on la désigne comme un
-  /// élément, sous le numéro [kZoneItem], et elle recouvre ce qui est dessous.
-  final ScreenZone? zone;
+  /// Les zones de saisie visibles de la page : on les désigne comme des éléments,
+  /// sous les numéros [zoneItem], et elles recouvrent ce qui est dessous.
+  final List<ScreenZone> zones;
 
   @override
   State<ScreenPick> createState() => _ScreenPickState();
@@ -238,18 +249,22 @@ class _ScreenPickState extends State<ScreenPick> {
 
   /// Le numéro d'un élément de l'écran montré, avec ou sans le décalage ; la zone
   /// de saisie garde le sien.
-  int _abs(int local) => local == kZoneItem ? local : local + widget.itemOffset;
-  int _local(int abs) => abs == kZoneItem ? abs : abs - widget.itemOffset;
+  int _abs(int local) => isZoneItem(local) ? local : local + widget.itemOffset;
+  int _local(int abs) => isZoneItem(abs) ? abs : abs - widget.itemOffset;
+
+  /// La zone de saisie [item] peut-elle aller de côté ?
+  bool _sideways(int item) {
+    final i = zoneIndex(item);
+    return i < widget.zones.length ? widget.zones[i].sideways : true;
+  }
 
   /// L'élément (de l'écran montré, ou la zone de saisie) vu à la case.
   int? _pick(int row, int col) {
-    final z = widget.zone;
-    if (z != null &&
-        row >= z.top &&
-        row <= z.bottom &&
-        col >= z.left &&
-        col <= z.right) {
-      return kZoneItem;
+    for (var i = 0; i < widget.zones.length; i++) {
+      final z = widget.zones[i];
+      if (row >= z.top && row <= z.bottom && col >= z.left && col <= z.right) {
+        return zoneItem(i);
+      }
     }
     return widget.origins.pickAt(row, col);
   }
@@ -257,14 +272,14 @@ class _ScreenPickState extends State<ScreenPick> {
   /// Les cases de l'élément [local] (numéro dans l'écran montré) : ce qu'il
   /// dessine seul sur un écran effacé, sinon ce qu'il a changé sur la page.
   List<(int, int)> _cells(int local) {
-    final z = widget.zone;
-    if (local == kZoneItem) {
-      return z == null
-          ? const []
-          : [
-              for (var r = z.top; r <= z.bottom; r++)
-                for (var c = z.left; c <= z.right; c++) (r, c),
-            ];
+    if (isZoneItem(local)) {
+      final i = zoneIndex(local);
+      if (i >= widget.zones.length) return const [];
+      final z = widget.zones[i];
+      return [
+        for (var r = z.top; r <= z.bottom; r++)
+          for (var c = z.left; c <= z.right; c++) (r, c),
+      ];
     }
     return widget.origins.footprintOf(local) ?? widget.origins.cellsOf(local);
   }
@@ -359,13 +374,13 @@ class _ScreenPickState extends State<ScreenPick> {
     if (dragged) {
       if (moving != null) {
         // Prendre un élément le choisit, puis il se déplace.
-        final sideways = moving != kZoneItem || widget.zone?.sideways != false;
+        final sideways = !isZoneItem(moving) || _sideways(moving);
         widget.onPick?.call(_abs(moving));
         widget.onMove?.call(
           _abs(moving),
           dRow,
           sideways ? dCol : 0,
-          moving == kZoneItem ? null : widget.origins.anchorOf(moving),
+          isZoneItem(moving) ? null : widget.origins.anchorOf(moving),
         );
       }
       return;
@@ -424,7 +439,7 @@ class _ScreenPickState extends State<ScreenPick> {
     }
     final moving = _moving;
     if (moving == null) return const [];
-    final dc = moving == kZoneItem && widget.zone?.sideways == false ? 0 : dCol;
+    final dc = isZoneItem(moving) && !_sideways(moving) ? 0 : dCol;
     return [
       for (final (r, c) in _cells(moving))
         if (r + dRow >= 0 && r + dRow < 25 && c + dc >= 1 && c + dc <= 40)

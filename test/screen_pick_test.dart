@@ -571,6 +571,54 @@ pages:
       expect(painter(tester).handle, (20, 20));
     });
 
+    const twoZones = r'''
+debut: a
+pages:
+  a:
+    ecran: [efface]
+    entree:
+      zones:
+        - {nom: pseudo, L: 5, C: 10, cols: 6}
+        - {nom: texte, L: 8, C: 3, cols: 10, ligs: 3}
+      validation: [envoi]
+    action:
+      saisies:
+        - {touche: envoi, suivant: a}
+''';
+
+    testWidgets(
+      'plusieurs zones : chacune se choisit, se déplace, se redimensionne',
+      (tester) async {
+        await openWith(tester, twoZones);
+        // La deuxième zone : lignes 8 à 10, colonnes 3 à 12.
+        await tester.tapAt(cell(tester, 9, 5));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('input-zones')), findsOneWidget);
+        expect(painter(tester).selected, hasLength(30));
+        expect(painter(tester).handle, (10, 12));
+        await dragCells(tester, 9, 5, 2, 4);
+        expect(
+          codeText(tester),
+          contains('{nom: texte, L: 10, C: 7, cols: 10, ligs: 3}'),
+        );
+        // La poignée règle les deux côtés.
+        await dragCells(tester, 12, 16, 1, 3);
+        expect(
+          codeText(tester),
+          contains('{nom: texte, L: 10, C: 7, cols: 13, ligs: 4}'),
+        );
+        // La première n'a pas bougé ; elle se choisit à son tour.
+        expect(
+          codeText(tester),
+          contains('{nom: pseudo, L: 5, C: 10, cols: 6}'),
+        );
+        await tester.tapAt(cell(tester, 5, 12));
+        await tester.pumpAndSettle();
+        expect(painter(tester).selected, hasLength(6));
+        expect(painter(tester).handle, (5, 15));
+      },
+    );
+
     testWidgets('une zone de message : seulement vers le haut ou le bas', (
       tester,
     ) async {

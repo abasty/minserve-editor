@@ -1967,14 +1967,29 @@ String resizeScreenItem(
   return placeScreenItem(out, page, at, top, left);
 }
 
-/// La zone de saisie de [page] : `zonesaisie` (une ligne : `L`, `C`, `cols`) ou
-/// `zonemessage` (des lignes entières : `L`, `ligs`).
-({String kind, YamlMap table})? _inputZone(String text, String page) {
-  final entree = valueAt(text, ['pages', page, 'entree']);
+/// La zone de saisie [zone] (à partir de 0) de [page] : `zonesaisie` (une ligne :
+/// `L`, `C`, `cols`), `zonemessage` (des lignes entières : `L`, `ligs`) ou la zone
+/// numéro [zone] de `zones`.
+({String kind, YamlMap table, List<Object> path})? _inputZone(
+  String text,
+  String page,
+  int zone,
+) {
+  final base = ['pages', page, 'entree'];
+  final entree = valueAt(text, base);
   if (entree is! YamlMap) return null;
   for (final kind in ['zonesaisie', 'zonemessage']) {
     final t = entree[kind];
-    if (t is YamlMap) return (kind: kind, table: t);
+    if (t is YamlMap && zone == 0) {
+      return (kind: kind, table: t, path: [...base, kind]);
+    }
+  }
+  final zones = entree['zones'];
+  if (zones is YamlList && zone >= 0 && zone < zones.length) {
+    final t = zones[zone];
+    if (t is YamlMap) {
+      return (kind: 'zones', table: t, path: [...base, 'zones', zone]);
+    }
   }
   return null;
 }
@@ -1989,49 +2004,95 @@ int _zoneInt(YamlMap table, String key) {
   return v;
 }
 
-/// Déplace la zone de saisie de [page] de [dRow] lignes et [dCol] colonnes.
-/// Une `zonemessage` n'a que sa ligne (elle fait toute la largeur) : [dCol] est
-/// sans effet. La zone reste dans l'écran.
-String moveInputZone(String text, String page, int dRow, int dCol) {
+/// Déplace la zone de saisie [zone] de [page] de [dRow] lignes et [dCol]
+/// colonnes. Une `zonemessage` n'a que sa ligne (elle fait toute la largeur) :
+/// [dCol] est sans effet. La zone reste dans l'écran.
+String moveInputZone(
+  String text,
+  String page,
+  int dRow,
+  int dCol, {
+  int zone = 0,
+}) {
   _requireValid(text);
-  final zone = _inputZone(text, page);
-  if (zone == null) {
-    throw EditException('Cette page n\'a pas de zone de saisie.');
+  final found = _inputZone(text, page, zone);
+  if (found == null) {
+    throw EditException('Cette page n\'a pas cette zone de saisie.');
   }
-  final base = ['pages', page, 'entree', zone.kind];
-  final row = _zoneInt(zone.table, 'L');
-  if (zone.kind == 'zonemessage') {
-    final ligs = _zoneInt(zone.table, 'ligs');
-    return setValue(text, [...base, 'L'], (row + dRow).clamp(1, 24 - ligs + 1));
+  final path = found.path;
+  final row = _zoneInt(found.table, 'L');
+  if (found.kind == 'zonemessage') {
+    final ligs = _zoneInt(found.table, 'ligs');
+    return setValue(text, [...path, 'L'], (row + dRow).clamp(1, 24 - ligs + 1));
   }
-  final col = _zoneInt(zone.table, 'C');
-  final cols = _zoneInt(zone.table, 'cols');
-  var out = setValue(text, [...base, 'L'], (row + dRow).clamp(0, 24));
-  out = setValue(out, [...base, 'C'], (col + dCol).clamp(1, 40 - cols + 1));
+  final col = _zoneInt(found.table, 'C');
+  final cols = _zoneInt(found.table, 'cols');
+  final lines = found.kind == 'zones' && found.table['ligs'] is int
+      ? found.table['ligs'] as int
+      : 1;
+  var out = setValue(text, [
+    ...path,
+    'L',
+  ], (row + dRow).clamp(lines > 1 ? 1 : 0, 24 - lines + 1));
+  out = setValue(out, [...path, 'C'], (col + dCol).clamp(1, 40 - cols + 1));
   return out;
 }
 
-/// Change la taille de la zone de saisie de [page] : `cols` d'une `zonesaisie`
-/// de [dCols], `ligs` d'une `zonemessage` de [dLigs]. Au moins 1, dans l'écran.
-String resizeInputZone(String text, String page, int dLigs, int dCols) {
+/// Change la taille de la zone de saisie [zone] de [page] : `cols` d'une
+/// `zonesaisie` de [dCols], `ligs` d'une `zonemessage` de [dLigs], les deux pour
+/// une zone de `zones`. Au moins 1, dans l'écran ; `max` d'une zone de `zones`
+/// est ramené à la surface si elle devient plus petite.
+String resizeInputZone(
+  String text,
+  String page,
+  int dLigs,
+  int dCols, {
+  int zone = 0,
+}) {
   _requireValid(text);
-  final zone = _inputZone(text, page);
-  if (zone == null) {
-    throw EditException('Cette page n\'a pas de zone de saisie.');
+  final found = _inputZone(text, page, zone);
+  if (found == null) {
+    throw EditException('Cette page n\'a pas cette zone de saisie.');
   }
-  final base = ['pages', page, 'entree', zone.kind];
-  final row = _zoneInt(zone.table, 'L');
-  if (zone.kind == 'zonemessage') {
-    final ligs = _zoneInt(zone.table, 'ligs');
+  final path = found.path;
+  final row = _zoneInt(found.table, 'L');
+  if (found.kind == 'zonemessage') {
+    final ligs = _zoneInt(found.table, 'ligs');
     return setValue(text, [
-      ...base,
+      ...path,
       'ligs',
     ], (ligs + dLigs).clamp(1, 24 - row + 1));
   }
-  final col = _zoneInt(zone.table, 'C');
-  final cols = _zoneInt(zone.table, 'cols');
-  return setValue(text, [
-    ...base,
-    'cols',
-  ], (cols + dCols).clamp(1, 40 - col + 1));
+  final col = _zoneInt(found.table, 'C');
+  final cols = _zoneInt(found.table, 'cols');
+  final newCols = (cols + dCols).clamp(1, 40 - col + 1);
+  if (found.kind == 'zonesaisie') {
+    return setValue(text, [...path, 'cols'], newCols);
+  }
+  // Une zone de `zones` : colonnes et lignes (la clé `ligs` est facultative).
+  final oldLigs = found.table['ligs'] is int ? found.table['ligs'] as int : 1;
+  final newLigs = (oldLigs + dLigs).clamp(1, row == 0 ? 1 : 24 - row + 1);
+  // `max` ne doit jamais dépasser la surface, même entre deux écritures (chaque
+  // état intermédiaire doit rester un service valide) : on le baisse d'abord au
+  // plus petit, puis on le remet à ce que la nouvelle surface permet.
+  var out = text;
+  final max = found.table['max'];
+  var low = max is int ? max : 0;
+  if (max is int) {
+    low = [
+      max,
+      newCols * oldLigs,
+      newCols * newLigs,
+    ].reduce((a, b) => a < b ? a : b);
+    if (low < max) out = setValue(out, [...path, 'max'], low);
+  }
+  out = setValue(out, [...path, 'cols'], newCols);
+  if (found.table.containsKey('ligs') || newLigs != 1) {
+    out = setValue(out, [...path, 'ligs'], newLigs);
+  }
+  if (max is int) {
+    final target = max < newCols * newLigs ? max : newCols * newLigs;
+    if (target != low) out = setValue(out, [...path, 'max'], target);
+  }
+  return out;
 }

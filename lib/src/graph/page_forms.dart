@@ -381,6 +381,8 @@ class InputForm extends StatelessWidget {
       children: [
         if (zone is YamlMap)
           _zone(context, zone)
+        else if (entree['zones'] is YamlList)
+          _zones(context, entree['zones'] as YamlList)
         else
           _message(context, entree),
         const SizedBox(height: 8),
@@ -508,6 +510,52 @@ class InputForm extends StatelessWidget {
                   : () => onGoToPage!(page, section: 'entree'),
             ),
           ),
+      ],
+    );
+  }
+
+  /// Les zones d'une page à plusieurs zones : un résumé ; elles se règlent sur
+  /// l'aperçu (glisser, poignée) ou dans le texte.
+  Widget _zones(BuildContext context, YamlList zones) {
+    String describe(int i, Object? z) {
+      if (z is! YamlMap) return '${i + 1}. (à lire dans le texte)';
+      final name = z['nom'] == null ? '' : ' « ${z['nom']} »';
+      final lines = z['ligs'] is int && z['ligs'] != 1 ? ' × ${z['ligs']}' : '';
+      return '${i + 1}.$name  ligne ${z['L']}, colonne ${z['C']}, '
+          '${z['cols']} colonnes$lines';
+    }
+
+    return Column(
+      key: const Key('input-zones'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          zones.length == 1
+              ? 'Une zone de saisie :'
+              : '${zones.length} zones de saisie, dans l\'ordre où le curseur '
+                    'les parcourt (SUITE et RETOUR) :',
+        ),
+        for (var i = 0; i < zones.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(left: 12, top: 2),
+            child: Text(describe(i, zones[i]), key: Key('input-zone-$i')),
+          ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            const Flexible(
+              child: Text(
+                'Glissez une zone sur l\'aperçu pour la placer, tirez sa '
+                'poignée pour la redimensionner. Le reste se règle dans le texte.',
+              ),
+            ),
+            if (onGoToPage != null)
+              TextButton(
+                onPressed: () => onGoToPage!(page, section: 'entree'),
+                child: const Text('Aller au texte'),
+              ),
+          ],
+        ),
       ],
     );
   }

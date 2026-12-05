@@ -549,7 +549,13 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        au-dessus de ce qui est dessous) : la toucher la choisit et ouvre l'onglet Saisie ; la glisser change sa
        place (`moveInputZone` : `L` et `C` d'une `zonesaisie`, `L` seulement d'une `zonemessage`, qui fait toute la
        largeur) ; sa poignée règle `cols` d'une `zonesaisie`, `ligs` d'une `zonemessage` (`resizeInputZone`). Ni
-       ajout ni suppression : `entree` et `action` vont ensemble, on les crée par l'onglet Règles. L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
+       ajout ni suppression : `entree` et `action` vont ensemble, on les crée par l'onglet Règles. **Plusieurs
+       zones** (`zones:`, voir le manuel de Minserve §4.3) : chaque zone se désigne sous son numéro
+       (`zoneItem(i)`), se glisse (`moveInputZone(..., zone: i)`) et se redimensionne dans les deux sens
+       (`resizeInputZone` : `cols`, `ligs` — la clé s'ajoute quand une zone d'une ligne grandit —, et `max` est
+       ramené à la surface sans jamais rendre un état intermédiaire invalide). L'onglet Saisie résume les zones
+       (nom, place, taille, dans l'ordre du curseur) ; leur ajout, leur suppression et leurs réglages se font
+       encore dans le texte. L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
        Une taille que le serveur refuse est refusée avec son message, texte inchangé.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais

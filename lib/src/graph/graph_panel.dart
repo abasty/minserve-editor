@@ -2,12 +2,13 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:minserve_core/minserve_core.dart'
-    show FieldInput, MacroDefinition, MessageInput, Service, ServiceException;
+    show FormInput, MacroDefinition, MessageInput, Service, ServiceException;
 
 import '../split_handle.dart';
 import 'graph_dialogs.dart';
 import '../preview/page_preview.dart';
-import '../preview/screen_pick.dart' show ScreenZone, kZoneItem;
+import '../preview/screen_pick.dart'
+    show ScreenZone, isZoneItem, zoneIndex, zoneItem;
 import '../preview/test_data.dart';
 import '../assets.dart';
 import 'assets_panel.dart';
@@ -117,7 +118,7 @@ class _GraphPanelState extends State<GraphPanel> {
 
   /// La zone de saisie de la page est choisie sur l'aperçu (plutôt qu'une
   /// instruction).
-  var _zoneSel = false;
+  int? _zoneSel;
   final Map<String, String> _testVars = {};
 
   /// Le dernier clic sur un nœud, pour reconnaître le double clic sans
@@ -256,7 +257,7 @@ class _GraphPanelState extends State<GraphPanel> {
         _open = name;
         _instr = null;
         _adding = null;
-        _zoneSel = false;
+        _zoneSel = null;
       }
     });
     if (center && name != null && _mode != _View.page) _center(name);
@@ -268,7 +269,7 @@ class _GraphPanelState extends State<GraphPanel> {
     _mode = _View.page;
     _instr = null;
     _adding = null;
-    _zoneSel = false;
+    _zoneSel = null;
   });
 
   /// Montre le graphe, centré sur la page qu'on quitte s'il y en avait une.
@@ -525,7 +526,7 @@ class _GraphPanelState extends State<GraphPanel> {
               _open = page;
               _instr = null;
               _adding = null;
-              _zoneSel = false;
+              _zoneSel = null;
               _tab = _PageTab.screen;
             }),
             color: _previewColor,
@@ -544,7 +545,7 @@ class _GraphPanelState extends State<GraphPanel> {
               _open = page;
               _instr = null;
               _adding = null;
-              _zoneSel = false;
+              _zoneSel = null;
               _tab = _PageTab.screen;
             }),
             editing: widget.editing,
@@ -684,32 +685,38 @@ class _GraphPanelState extends State<GraphPanel> {
                 service.macros[macroCallName(i.text) ?? ''],
               ),
           ];
-    // La zone de saisie se désigne quand elle se voit : page entière et zone
-    // dessinée (le curseur n'y change rien).
+    // Les zones de saisie se désignent quand elles se voient : page entière et
+    // zone dessinée (le curseur n'y change rien).
     final input = service.pages[name]?.input;
-    ScreenZone? zone;
-    SizeAxes? zoneAxes;
-    final drawn = input != null && input.drawFill;
-    if (drawn && widget.editing != null && _scope == _Scope.page) {
-      switch (input) {
-        case FieldInput(:final row, :final col, :final length):
-          zone = (
-            top: row,
-            left: col,
-            bottom: row,
-            right: min(40, col + length - 1),
-            sideways: true,
-          );
-          zoneAxes = (ligs: false, cols: true);
-        case MessageInput(:final row, :final height):
-          zone = (
-            top: row,
-            left: 1,
-            bottom: min(24, row + height - 1),
-            right: 40,
+    final zones = <ScreenZone>[];
+    if (input != null && widget.editing != null && _scope == _Scope.page) {
+      final free =
+          input is FormInput; // une zone de `zones` va dans tous les sens
+      for (final z in input.zones) {
+        if (!z.drawFill) {
+          zones.add((
+            top: -1,
+            left: 0,
+            bottom: -1,
+            right: 0,
             sideways: false,
-          );
-          zoneAxes = (ligs: true, cols: false);
+            axes: (ligs: false, cols: false),
+          ));
+          continue;
+        }
+        zones.add((
+          top: z.row,
+          left: z.col,
+          bottom: min(24, z.row + z.lines - 1),
+          right: min(40, z.col + z.cols - 1),
+          // `zonemessage` fait toute la largeur : seulement haut et bas.
+          sideways: free || input is! MessageInput,
+          axes: free
+              ? (ligs: true, cols: true)
+              : (input is MessageInput
+                    ? (ligs: true, cols: false)
+                    : (ligs: false, cols: true)),
+        ));
       }
     }
     var shown = service;
@@ -746,27 +753,30 @@ class _GraphPanelState extends State<GraphPanel> {
       // Écran (les éléments d'un morceau sont renumérotés à partir de `from`).
       onPickItem: widget.editing == null ? null : _pickFromPreview,
       onPickNone:
-          widget.editing == null || (_tab != _PageTab.screen && !_zoneSel)
+          widget.editing == null ||
+              (_tab != _PageTab.screen && _zoneSel == null)
           ? null
           : () => setState(() {
               _instr = null;
-              _zoneSel = false;
+              _zoneSel = null;
             }),
       // Glisser un texte, une position, un rectangle, un appel de macro à
       // paramètres L et C... le déplace.
-      zone: zone,
+      zones: zones,
       canMove: (item) =>
-          item == kZoneItem ||
+          isZoneItem(item) ||
           (item >= 0 && item < movable.length && movable[item]),
-      onMove: (item, dRow, dCol, anchor) => item == kZoneItem
-          ? _moveZone(name, dRow, dCol)
+      onMove: (item, dRow, dCol, anchor) => isZoneItem(item)
+          ? _moveZone(name, zoneIndex(item), dRow, dCol)
           : _moveItem(name, item, dRow, dCol, anchor),
       // La poignée de l'instruction choisie règle ses lignes et colonnes.
-      resizeAxes: (item) => item == kZoneItem
-          ? zoneAxes
+      resizeAxes: (item) => isZoneItem(item)
+          ? (zoneIndex(item) < zones.length
+                ? zones[zoneIndex(item)].axes
+                : null)
           : (item >= 0 && item < sizes.length ? sizes[item] : null),
-      onResize: (item, dLigs, dCols) => item == kZoneItem
-          ? _resizeZone(name, dLigs, dCols)
+      onResize: (item, dLigs, dCols) => isZoneItem(item)
+          ? _resizeZone(name, zoneIndex(item), dLigs, dCols)
           : _resizeItem(name, item, dLigs, dCols),
       onDelete: widget.editing == null || at == null
           ? null
@@ -780,8 +790,8 @@ class _GraphPanelState extends State<GraphPanel> {
                       '« ${_adding!.label} » (un simple clic garde sa taille).'
                 : 'Cliquez sur l\'écran pour placer « ${_adding!.label} ».')
           : null,
-      selectedItem: _zoneSel
-          ? kZoneItem
+      selectedItem: _zoneSel != null
+          ? zoneItem(_zoneSel!)
           : (_tab == _PageTab.screen ? at : null),
       itemOffset: partial && notice == null && _scope == _Scope.only ? at : 0,
     );
@@ -920,14 +930,18 @@ class _GraphPanelState extends State<GraphPanel> {
     if (done == true) setState(() => _instr = null);
   }
 
-  /// La zone de saisie de [page] a été glissée.
-  void _moveZone(String page, int dRow, int dCol) {
-    widget.editing?.apply((t) => moveInputZone(t, page, dRow, dCol));
+  /// La zone de saisie [zone] de [page] a été glissée.
+  void _moveZone(String page, int zone, int dRow, int dCol) {
+    widget.editing?.apply(
+      (t) => moveInputZone(t, page, dRow, dCol, zone: zone),
+    );
   }
 
-  /// La poignée de la zone de saisie de [page] a été glissée.
-  void _resizeZone(String page, int dLigs, int dCols) {
-    widget.editing?.apply((t) => resizeInputZone(t, page, dLigs, dCols));
+  /// La poignée de la zone de saisie [zone] de [page] a été glissée.
+  void _resizeZone(String page, int zone, int dLigs, int dCols) {
+    widget.editing?.apply(
+      (t) => resizeInputZone(t, page, dLigs, dCols, zone: zone),
+    );
   }
 
   /// La poignée de l'élément [item] a été glissée : [dLigs] lignes et [dCols]
@@ -958,18 +972,18 @@ class _GraphPanelState extends State<GraphPanel> {
   /// Un élément de l'écran a été touché sur l'aperçu : on l'ouvre dans l'onglet
   /// Écran.
   void _pickFromPreview(int item) {
-    if (item == kZoneItem) {
-      // La zone de saisie : on ouvre l'onglet Saisie.
+    if (isZoneItem(item)) {
+      // Une zone de saisie : on ouvre l'onglet Saisie.
       setState(() {
         _tab = _PageTab.input;
         _instr = null;
-        _zoneSel = true;
+        _zoneSel = zoneIndex(item);
       });
       return;
     }
     setState(() {
       _tab = _PageTab.screen;
-      _zoneSel = false;
+      _zoneSel = null;
       _instr = item;
     });
   }
@@ -986,7 +1000,7 @@ class _GraphPanelState extends State<GraphPanel> {
     if (i != _instr) {
       setState(() {
         _instr = i;
-        _zoneSel = false;
+        _zoneSel = null;
       });
     }
   }
@@ -1436,7 +1450,7 @@ class _GraphPanelState extends State<GraphPanel> {
                     onSelectionChanged: (v) => setState(() {
                       _tab = v.single;
                       if (_tab != _PageTab.screen) _adding = null;
-                      if (_tab != _PageTab.input) _zoneSel = false;
+                      if (_tab != _PageTab.input) _zoneSel = null;
                     }),
                   ),
                 ),
