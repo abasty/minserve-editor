@@ -551,17 +551,30 @@ String moveRule(String text, String page, int index, int delta) {
     throw EditException('Cette règle ne peut pas bouger.');
   }
   _requireValid(text);
-  // On échange les lignes des deux règles : seul le texte change de place.
+  return _checked(
+    _swapItems(text, ['pages', page, 'action', 'saisies'], index, to, 'règle'),
+  );
+}
+
+/// Échange deux éléments d'une liste écrits chacun sur une ligne : seul leur
+/// texte change de place.
+String _swapItems(
+  String text,
+  List<Object> listPath,
+  int index,
+  int to,
+  String what,
+) {
   final e = YamlEditor(text);
-  final a = e.parseAt(['pages', page, 'action', 'saisies', index]);
-  final b = e.parseAt(['pages', page, 'action', 'saisies', to]);
+  final a = e.parseAt([...listPath, index]);
+  final b = e.parseAt([...listPath, to]);
   final first = a.span.start.offset < b.span.start.offset ? a : b;
   final second = identical(first, a) ? b : a;
   final firstText = first.span.text;
   final secondText = second.span.text;
   if (firstText.contains('\n') || secondText.contains('\n')) {
     throw EditException(
-      'Cette règle s\'écrit sur plusieurs lignes : déplacez-la dans le texte.',
+      'Cette $what s\'écrit sur plusieurs lignes : déplacez-la dans le texte.',
     );
   }
   final out = text.replaceRange(
@@ -569,12 +582,10 @@ String moveRule(String text, String page, int index, int delta) {
     second.span.end.offset,
     firstText,
   );
-  return _checked(
-    out.replaceRange(
-      first.span.start.offset,
-      first.span.end.offset,
-      secondText,
-    ),
+  return out.replaceRange(
+    first.span.start.offset,
+    first.span.end.offset,
+    secondText,
   );
 }
 
@@ -2095,4 +2106,191 @@ String resizeInputZone(
     if (target != low) out = setValue(out, [...path, 'max'], target);
   }
   return out;
+}
+
+// --- Les zones de saisie d'une page ---
+
+/// Le nombre de zones de saisie de [page] (0 sans saisie).
+int inputZoneCount(String text, String page) {
+  final entree = valueAt(text, ['pages', page, 'entree']);
+  if (entree is! YamlMap) return 0;
+  final zones = entree['zones'];
+  if (zones is YamlList) return zones.length;
+  return entree['zonesaisie'] is YamlMap || entree['zonemessage'] is YamlMap
+      ? 1
+      : 0;
+}
+
+/// Une table en ligne : `{L: 5, C: 10, cols: 6}`.
+String _flowMap(Map<String, Object?> map) =>
+    '{${[for (final e in map.entries) '${e.key}: ${_flowScalar(e.value!)}'].join(', ')}}';
+
+/// La zone `zonesaisie` ou `zonemessage` de [entree] écrite comme une zone de
+/// `zones` (`zonemessage` : toute la largeur).
+Map<String, Object?> _asListZone(String kind, YamlMap table) {
+  final plain = _plain(table) as Map<String, Object?>;
+  if (kind == 'zonesaisie') return plain;
+  return {
+    'L': plain['L'],
+    'C': 1,
+    'cols': 40,
+    'ligs': plain['ligs'],
+    for (final e in plain.entries)
+      if (!const {'L', 'ligs'}.contains(e.key)) e.key: e.value,
+  };
+}
+
+/// Un nom de zone libre : `zone1`, `zone2`...
+String _freeZoneName(String text, String page) {
+  final used = <String>{};
+  final entree = valueAt(text, ['pages', page, 'entree']);
+  if (entree is YamlMap && entree['zones'] is YamlList) {
+    for (final z in entree['zones'] as YamlList) {
+      if (z is YamlMap && z['nom'] != null) used.add('${z['nom']}');
+    }
+  }
+  var n = inputZoneCount(text, page) + 1;
+  while (used.contains('zone$n')) {
+    n++;
+  }
+  return 'zone$n';
+}
+
+/// Ajoute une zone de saisie à [page], dont le coin en haut à gauche est en
+/// ([row], [col]) : [cols] colonnes sur [ligs] lignes.
+///
+/// - Une page sans saisie en reçoit une (avec une règle ENVOI qui mène à [next],
+///   la page elle-même par défaut).
+/// - Une page qui a une `zonesaisie` ou une `zonemessage` passe à `zones` : la
+///   zone existante devient la première, la nouvelle la suivante. Cela peut être
+///   refusé (SUITE ou RETOUR sont dans la `validation` : ils changent de zone).
+/// - Une page qui a déjà `zones` en reçoit une de plus à la fin.
+String addInputZone(
+  String text,
+  String page, {
+  required int row,
+  required int col,
+  int cols = 10,
+  int ligs = 1,
+  String? next,
+}) {
+  _requireValid(text);
+  final pages = _pagesOf(_rootOf(text));
+  final node = pages[page];
+  if (node is! YamlMap) throw EditException('Il n\'y a pas de page « $page ».');
+  final name = _freeZoneName(text, page);
+  final zone = _flowMap({
+    'nom': name,
+    'L': row,
+    'C': col,
+    'cols': cols,
+    if (ligs > 1) 'ligs': ligs,
+  });
+  final base = ['pages', page, 'entree'];
+  final entree = node['entree'];
+  final pad = ' ' * node.span.start.column;
+  if (entree is! YamlMap) {
+    if (node.containsKey('exec')) {
+      throw EditException(
+        'La page « $page » lance un programme : elle n\'a pas de saisie.',
+      );
+    }
+    final lines = text.split('\n');
+    final last = _lastLine(node, lines, node.span.start.line);
+    lines.insertAll(last + 1, [
+      '${pad}entree:',
+      '$pad  zones:',
+      '$pad    - $zone',
+      '$pad  validation: [envoi]',
+      '${pad}action:',
+      '$pad  saisies:',
+      '$pad    - ${_ruleText(null, 'envoi', next ?? page)}',
+    ]);
+    return _checked(lines.join('\n'));
+  }
+  if (entree['zones'] is YamlList) {
+    final e = YamlEditor(text)
+      ..appendToList([...base, 'zones'], loadYamlNode(zone));
+    return _checked(e.toString());
+  }
+  // Une zone unique : on la range dans une liste, à sa place dans le texte.
+  for (final kind in const ['zonesaisie', 'zonemessage']) {
+    final table = entree[kind];
+    if (table is! YamlMap) continue;
+    final lines = text.split('\n');
+    YamlNode? keyNode;
+    for (final k in entree.nodes.keys) {
+      if (k is YamlScalar && k.value == kind) keyNode = k;
+    }
+    final start = keyNode!.span.start.line;
+    final end = _lastLine(table, lines, start);
+    final indent = ' ' * keyNode.span.start.column;
+    lines.replaceRange(start, end + 1, [
+      '${indent}zones:',
+      '$indent  - ${_flowMap(_asListZone(kind, table))}',
+      '$indent  - $zone',
+    ]);
+    return _checked(lines.join('\n'));
+  }
+  throw EditException('Cette page n\'a pas de zone de saisie lisible.');
+}
+
+/// Retire la zone [index] de [page]. La dernière zone retirée retire aussi la
+/// saisie de la page (`entree` et `action`) : une saisie n'existe pas sans zone,
+/// ni sans règle.
+String removeInputZone(String text, String page, int index) {
+  _requireValid(text);
+  final entree = valueAt(text, ['pages', page, 'entree']);
+  if (entree is! YamlMap || index < 0 || index >= inputZoneCount(text, page)) {
+    throw EditException('Cette zone de saisie n\'existe pas.');
+  }
+  if (entree['zones'] is YamlList) {
+    return _checked(
+      _removeItem(text, ['pages', page, 'entree', 'zones', index]),
+    );
+  }
+  final base = ['pages', page];
+  return _checked(
+    _cut(_cut(text, [...base, 'action'], comments: false), [
+      ...base,
+      'entree',
+    ], comments: false),
+  );
+}
+
+/// Change la place de la zone [index] de [page] dans l'ordre du curseur (SUITE) :
+/// [delta] -1 la remonte, +1 la descend. Seules les zones de `zones` ont un ordre.
+String moveInputZoneOrder(String text, String page, int index, int delta) {
+  _requireValid(text);
+  final zones = valueAt(text, ['pages', page, 'entree', 'zones']);
+  final to = index + delta;
+  if (zones is! YamlList ||
+      index < 0 ||
+      index >= zones.length ||
+      to < 0 ||
+      to >= zones.length ||
+      delta == 0) {
+    throw EditException('Cette zone ne peut pas bouger.');
+  }
+  return _checked(
+    _swapItems(text, ['pages', page, 'entree', 'zones'], index, to, 'zone'),
+  );
+}
+
+/// Écrit la clé [key] de la zone [index] de [page] (`nom`, `max`, `encre`...) ;
+/// [value] à `null` retire la clé.
+String setInputZoneParam(
+  String text,
+  String page,
+  int index,
+  String key,
+  Object? value,
+) {
+  _requireValid(text);
+  final found = _inputZone(text, page, index);
+  if (found == null) {
+    throw EditException('Cette page n\'a pas cette zone de saisie.');
+  }
+  final path = [...found.path, key];
+  return value == null ? removeValue(text, path) : setValue(text, path, value);
 }

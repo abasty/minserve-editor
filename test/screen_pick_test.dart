@@ -619,6 +619,162 @@ pages:
       },
     );
 
+    testWidgets(
+      'l\'onglet Saisie : une fiche par zone, des champs qui écrivent',
+      (tester) async {
+        await openWith(tester, twoZones);
+        await tester.tapAt(cell(tester, 9, 5)); // la deuxième zone
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('zone-card-0')), findsOneWidget);
+        expect(find.byKey(const Key('zone-card-1')), findsOneWidget);
+        // Le nom, un nombre, une clé facultative qu'on retire.
+        Future<void> enter(String key, String value) async {
+          await tester.ensureVisible(find.byKey(Key(key)));
+          await tester.enterText(find.byKey(Key(key)), value);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+
+        await enter('zone-1-nom', 'message');
+        expect(codeText(tester), contains('nom: message,'));
+        await enter('zone-1-max', '20');
+        expect(codeText(tester), contains('ligs: 3, max: 20}'));
+        await enter('zone-1-max', '');
+        expect(codeText(tester), isNot(contains('max:')));
+        // Une valeur refusée par le serveur : le texte ne change pas.
+        final before = codeText(tester);
+        await enter('zone-1-cols', '99');
+        expect(codeText(tester), before);
+        // Les attributs locaux.
+        await tester.ensureVisible(find.byKey(const Key('zone-0-inversion')));
+        await tester.tap(find.byKey(const Key('zone-0-inversion')));
+        await tester.pumpAndSettle();
+        expect(codeText(tester), contains('cols: 6, inversion: actif}'));
+        await tester.tap(find.byKey(const Key('zone-0-masque')));
+        await tester.pumpAndSettle();
+        expect(codeText(tester), contains('masque: true'));
+        await tester.tap(find.byKey(const Key('zone-0-masque')));
+        await tester.pumpAndSettle();
+        expect(codeText(tester), isNot(contains('masque')));
+      },
+    );
+
+    testWidgets('l\'ordre des zones : les flèches échangent deux zones', (
+      tester,
+    ) async {
+      await openWith(tester, twoZones);
+      await tester.tapAt(cell(tester, 9, 5));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('zone-up-1')));
+      await tester.tap(find.byKey(const Key('zone-up-1')));
+      await tester.pumpAndSettle();
+      final text = codeText(tester);
+      expect(text.indexOf('nom: texte'), lessThan(text.indexOf('nom: pseudo')));
+      expect(
+        tester.widget<IconButton>(find.byKey(const Key('zone-up-0'))).onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets(
+      'supprimer une zone : l\'autre reste ; la dernière, avec confirmation',
+      (tester) async {
+        await openWith(tester, twoZones);
+        await tester.tapAt(cell(tester, 9, 5));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('zone-delete-1')));
+        await tester.tap(find.byKey(const Key('zone-delete-1')));
+        await tester.pumpAndSettle();
+        expect(codeText(tester), isNot(contains('nom: texte')));
+        expect(codeText(tester), contains('nom: pseudo'));
+        // La dernière : une confirmation, qui dit ce qui part avec elle.
+        await tester.ensureVisible(find.byKey(const Key('zone-delete-0')));
+        await tester.tap(find.byKey(const Key('zone-delete-0')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('dernière zone'), findsOneWidget);
+        await tester.tap(find.text('Annuler'));
+        await tester.pumpAndSettle();
+        expect(codeText(tester), contains('nom: pseudo'));
+        await tester.tap(find.byKey(const Key('zone-delete-0')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Retirer'));
+        await tester.pumpAndSettle();
+        expect(codeText(tester), isNot(contains('entree')));
+        expect(codeText(tester), isNot(contains('action')));
+      },
+    );
+
+    testWidgets('la touche Suppr retire la zone choisie', (tester) async {
+      await openWith(tester, twoZones);
+      await tester.tapAt(cell(tester, 9, 5));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(codeText(tester), isNot(contains('nom: texte')));
+      expect(codeText(tester), contains('nom: pseudo'));
+    });
+
+    testWidgets('ajouter une zone : on la trace sur l\'aperçu', (tester) async {
+      await openWith(tester, twoZones);
+      await tester.tap(find.byKey(const Key('add-zone')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('preview-hint')), findsOneWidget);
+      await dragCells(tester, 14, 6, 2, 9); // de (14,6) à (16,15)
+      expect(
+        codeText(tester),
+        contains('{nom: zone3, L: 14, C: 6, cols: 10, ligs: 3}'),
+      );
+      // La nouvelle zone est choisie, le mode est fini.
+      expect(find.byKey(const Key('preview-hint')), findsNothing);
+      expect(painter(tester).selected, hasLength(30));
+    });
+
+    testWidgets(
+      'ajouter une zone par un clic : 10 colonnes, et à une zonesaisie',
+      (tester) async {
+        await openWith(tester, withZone); // une zonesaisie L:20 C:15 cols:6
+        await tester.tap(find.byKey(const Key('add-zone')));
+        await tester.pumpAndSettle();
+        await tester.tapAt(cell(tester, 5, 3));
+        await tester.pumpAndSettle();
+        // La zonesaisie passe en liste ; la nouvelle est la deuxième.
+        expect(codeText(tester), contains('zones:'));
+        expect(codeText(tester), isNot(contains('zonesaisie')));
+        expect(
+          codeText(tester),
+          contains('- {nom: zone2, L: 5, C: 3, cols: 10}'),
+        );
+      },
+    );
+
+    testWidgets('ajouter une zone à une page sans saisie', (tester) async {
+      await openWith(tester, '''
+debut: a
+pages:
+  a:
+    ecran: [efface]
+''');
+      await tester.tap(find.byKey(const Key('add-zone')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(cell(tester, 5, 3));
+      await tester.pumpAndSettle();
+      expect(
+        codeText(tester),
+        contains('- {nom: zone1, L: 5, C: 3, cols: 10}'),
+      );
+      expect(codeText(tester), contains('validation: [envoi]'));
+      expect(codeText(tester), contains('suivant: a'));
+    });
+
+    testWidgets('le bouton d\'ajout s\'annule', (tester) async {
+      await openWith(tester, twoZones);
+      await tester.tap(find.byKey(const Key('add-zone')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add-zone')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('preview-hint')), findsNothing);
+    });
+
     testWidgets('une zone de message : seulement vers le haut ou le bas', (
       tester,
     ) async {

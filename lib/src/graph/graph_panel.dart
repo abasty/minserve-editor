@@ -778,14 +778,17 @@ class _GraphPanelState extends State<GraphPanel> {
       onResize: (item, dLigs, dCols) => isZoneItem(item)
           ? _resizeZone(name, zoneIndex(item), dLigs, dCols)
           : _resizeItem(name, item, dLigs, dCols),
-      onDelete: widget.editing == null || at == null
+      onDelete: widget.editing == null || (at == null && _zoneSel == null)
           ? null
           : () => _deleteSelected(name),
-      adding: _adding != null && _tab == _PageTab.screen,
+      adding: _adding != null && (_adding!.zone || _tab == _PageTab.screen),
       addZone: _adding?.sized ?? false,
       onAdd: (r1, c1, r2, c2) => _addOnPreview(name, r1, c1, r2, c2),
-      hint: _adding != null && _tab == _PageTab.screen
-          ? (_adding!.sized
+      hint: _adding != null && (_adding!.zone || _tab == _PageTab.screen)
+          ? (_adding!.zone
+                ? 'Glissez sur l\'écran pour tracer la zone de saisie (un clic '
+                      'en pose une de 10 colonnes).'
+                : _adding!.sized
                 ? 'Glissez sur l\'écran pour désigner la zone de '
                       '« ${_adding!.label} » (un simple clic garde sa taille).'
                 : 'Cliquez sur l\'écran pour placer « ${_adding!.label} ».')
@@ -863,6 +866,17 @@ class _GraphPanelState extends State<GraphPanel> {
     final top = min(r1, r2).clamp(1, 24);
     final bottom = max(r1, r2).clamp(1, 24);
     final dragged = r1 != r2 || c1 != c2;
+    if (pending.zone) {
+      final left = min(c1, c2);
+      _commitZone(
+        page,
+        row: top,
+        col: left,
+        cols: dragged ? (c1 - c2).abs() + 1 : min(10, 41 - left),
+        ligs: dragged ? bottom - top + 1 : 1,
+      );
+      return;
+    }
     _commitAdd(
       page,
       pending,
@@ -922,12 +936,73 @@ class _GraphPanelState extends State<GraphPanel> {
     }
   }
 
-  /// Supprime l'instruction choisie de l'écran de [page] : plus rien n'est choisi.
-  void _deleteSelected(String page) {
+  /// Écrit la zone de saisie tracée sur l'aperçu, et la choisit.
+  void _commitZone(
+    String page, {
+    required int row,
+    required int col,
+    required int cols,
+    required int ligs,
+  }) {
+    final editing = widget.editing;
+    if (editing == null) return;
+    var index = 0;
+    final done = editing.apply((t) {
+      final out = addInputZone(
+        t,
+        page,
+        row: row,
+        col: col,
+        cols: cols.clamp(1, 41 - col),
+        ligs: ligs.clamp(1, 25 - row),
+      );
+      index = inputZoneCount(out, page) - 1;
+      return out;
+    });
+    if (done) {
+      setState(() {
+        _adding = null;
+        _instr = null;
+        _zoneSel = index;
+        _tab = _PageTab.input;
+      });
+    }
+  }
+
+  /// Supprime l'instruction ou la zone de saisie choisie de [page] : plus rien
+  /// n'est choisi. Retirer la dernière zone retire la saisie de la page, après
+  /// confirmation.
+  Future<void> _deleteSelected(String page) async {
+    final zone = _zoneSel;
+    if (zone != null) {
+      final text = widget.editing?.text();
+      if (text != null && inputZoneCount(text, page) == 1) {
+        final rules = _ruleCount(text, page);
+        final ok = await confirmDialog(
+          context,
+          title: 'Retirer la saisie de « $page » ?',
+          body:
+              'C\'est la dernière zone de saisie : la retirer retire aussi la '
+              'saisie de la page, avec ses $rules règle${rules > 1 ? 's' : ''} '
+              '(entree et action).',
+          action: 'Retirer',
+        );
+        if (!ok || !mounted) return;
+      }
+      final done = widget.editing?.apply((t) => removeInputZone(t, page, zone));
+      if (done == true) setState(() => _zoneSel = null);
+      return;
+    }
     final at = _instrIn(page);
     if (at == null) return;
     final done = widget.editing?.apply((t) => removeScreenItem(t, page, at));
     if (done == true) setState(() => _instr = null);
+  }
+
+  /// Le nombre de règles de [page].
+  int _ruleCount(String text, String page) {
+    final saisies = valueAt(text, ['pages', page, 'action', 'saisies']);
+    return saisies is List ? saisies.length : 0;
   }
 
   /// La zone de saisie [zone] de [page] a été glissée.
@@ -1082,14 +1157,31 @@ class _GraphPanelState extends State<GraphPanel> {
           ),
           IconButton(
             key: const Key('delete-instruction'),
-            tooltip: 'Supprimer l\'instruction choisie (Suppr sur l\'écran)',
+            tooltip:
+                'Supprimer l\'instruction ou la zone de saisie choisie (Suppr '
+                'sur l\'écran)',
             icon: const Icon(Icons.delete_outline),
             onPressed:
                 widget.editing != null &&
-                    _tab == _PageTab.screen &&
-                    _instrIn(name) != null
+                    ((_tab == _PageTab.screen && _instrIn(name) != null) ||
+                        _zoneSel != null)
                 ? () => _deleteSelected(name)
                 : null,
+          ),
+          IconButton(
+            key: const Key('add-zone'),
+            tooltip: _adding?.zone ?? false
+                ? 'Annuler l\'ajout'
+                : 'Ajouter une zone de saisie : on la trace sur l\'écran',
+            isSelected: _adding?.zone ?? false,
+            icon: const Icon(Icons.input),
+            selectedIcon: const Icon(Icons.input, fill: 1),
+            onPressed: widget.editing == null
+                ? null
+                : ((_adding?.zone ?? false)
+                      ? () => setState(() => _adding = null)
+                      : () =>
+                            setState(() => _adding = const _PendingAdd.zone())),
           ),
           IconButton(
             key: const Key('test-data-toggle'),
@@ -1472,6 +1564,17 @@ class _GraphPanelState extends State<GraphPanel> {
                   text: editing.text(),
                   apply: editing.apply,
                   onGoToPage: widget.onGoToPage,
+                  selectedZone: _zoneSel,
+                  onSelectZone: (i) => setState(() {
+                    _zoneSel = i;
+                    _instr = null;
+                  }),
+                  onAddZone: () =>
+                      setState(() => _adding = const _PendingAdd.zone()),
+                  onDeleteZone: (i) {
+                    _zoneSel = i;
+                    _deleteSelected(name);
+                  },
                 )
               else if (editing != null && tab == _PageTab.screen)
                 ScreenForm(
@@ -1792,7 +1895,19 @@ class _PendingAdd {
     required this.sized,
     this.macro,
     this.library,
-  });
+  }) : zone = false;
+
+  /// Une zone de saisie à tracer (et non une instruction de l'écran).
+  const _PendingAdd.zone()
+    : text = '',
+      label = 'zone de saisie',
+      sized = true,
+      macro = null,
+      library = null,
+      zone = true;
+
+  /// Vrai pour une zone de saisie.
+  final bool zone;
 
   /// L'instruction écrite (avec ses valeurs par défaut).
   final String text;

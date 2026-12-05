@@ -553,9 +553,17 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        zones** (`zones:`, voir le manuel de Minserve §4.3) : chaque zone se désigne sous son numéro
        (`zoneItem(i)`), se glisse (`moveInputZone(..., zone: i)`) et se redimensionne dans les deux sens
        (`resizeInputZone` : `cols`, `ligs` — la clé s'ajoute quand une zone d'une ligne grandit —, et `max` est
-       ramené à la surface sans jamais rendre un état intermédiaire invalide). L'onglet Saisie résume les zones
-       (nom, place, taille, dans l'ordre du curseur) ; leur ajout, leur suppression et leurs réglages se font
-       encore dans le texte. L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
+       ramené à la surface sans jamais rendre un état intermédiaire invalide). L'onglet Saisie montre une fiche par
+       zone, dans l'ordre du curseur : `nom` (la variable), `L`, `C`, largeur, lignes, `max`, encre,
+       curseur, casse, inversion, clignotement, masque, `regex` et son message (`setInputZoneParam` ; les
+       autres clés, `caractere`, `valeur`, restent dans le texte, signalées par une puce), des flèches pour
+       l'ordre (`moveInputZoneOrder`) et une corbeille. **Ajouter** une zone (bouton de la barre de la page ou
+       de l'onglet) se trace sur l'aperçu : un glisser donne sa place et sa taille, un clic une zone de 10
+       colonnes (`addInputZone`) ; une page sans saisie reçoit `entree` (une zone, ENVOI) et `action` (une
+       règle vers elle-même), une `zonesaisie` ou `zonemessage` passe en liste `zones` (la zone existante
+       devient la première), la nouvelle zone reçoit un nom libre (`zone2`...). **Supprimer** (corbeille, ou
+       Suppr sur l'aperçu) : la dernière zone retire aussi `entree` et `action`, après confirmation qui dit
+       combien de règles partent avec elle (`removeInputZone`). L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
        Une taille que le serveur refuse est refusée avec son message, texte inchangé.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais

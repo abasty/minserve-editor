@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/yaml_edit.dart';
 
+import 'color_pick.dart';
 import 'service_edit.dart';
 
 /// Les formulaires d'une page : règles, saisie, accès. Chaque champ lit sa
@@ -353,6 +354,10 @@ class InputForm extends StatelessWidget {
     required this.text,
     required this.apply,
     this.onGoToPage,
+    this.selectedZone,
+    this.onSelectZone,
+    this.onAddZone,
+    this.onDeleteZone,
   });
 
   final String page;
@@ -360,15 +365,30 @@ class InputForm extends StatelessWidget {
   final ApplyEdit apply;
   final void Function(String page, {String? section, int? rule})? onGoToPage;
 
+  /// La zone choisie (sur l'aperçu ou ici), son choix, l'ajout d'une zone (à tracer
+  /// sur l'aperçu) et la suppression d'une zone : c'est l'écran de la page qui les
+  /// gère.
+  final int? selectedZone;
+  final ValueChanged<int>? onSelectZone;
+  final VoidCallback? onAddZone;
+  final ValueChanged<int>? onDeleteZone;
+
   List<Object> get _base => ['pages', page, 'entree'];
 
   @override
   Widget build(BuildContext context) {
     final entree = valueAt(text, _base);
     if (entree is! YamlMap) {
-      return const Text(
-        'Cette page n\'a pas de saisie : on n\'y attend aucune touche. '
-        'Ajouter une règle (onglet « Règles ») lui en donne une.',
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Cette page n\'a pas de saisie : on n\'y attend aucune touche. '
+            'Ajouter une règle (onglet « Règles ») ou une zone de saisie lui en '
+            'donne une.',
+          ),
+          _addZoneButton(),
+        ],
       );
     }
     final zone = entree['zonesaisie'];
@@ -379,12 +399,15 @@ class InputForm extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (zone is YamlMap)
-          _zone(context, zone)
-        else if (entree['zones'] is YamlList)
+        if (zone is YamlMap) ...[
+          _zone(context, zone),
+          _addZoneButton(),
+        ] else if (entree['zones'] is YamlList)
           _zones(context, entree['zones'] as YamlList)
-        else
+        else ...[
           _message(context, entree),
+          _addZoneButton(),
+        ],
         const SizedBox(height: 8),
         const Text('Touches qui valident la saisie :'),
         Wrap(
@@ -514,17 +537,9 @@ class InputForm extends StatelessWidget {
     );
   }
 
-  /// Les zones d'une page à plusieurs zones : un résumé ; elles se règlent sur
-  /// l'aperçu (glisser, poignée) ou dans le texte.
+  /// Les zones d'une page à plusieurs zones, dans l'ordre où le curseur les
+  /// parcourt (SUITE et RETOUR) : une fiche par zone.
   Widget _zones(BuildContext context, YamlList zones) {
-    String describe(int i, Object? z) {
-      if (z is! YamlMap) return '${i + 1}. (à lire dans le texte)';
-      final name = z['nom'] == null ? '' : ' « ${z['nom']} »';
-      final lines = z['ligs'] is int && z['ligs'] != 1 ? ' × ${z['ligs']}' : '';
-      return '${i + 1}.$name  ligne ${z['L']}, colonne ${z['C']}, '
-          '${z['cols']} colonnes$lines';
-    }
-
     return Column(
       key: const Key('input-zones'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -535,28 +550,230 @@ class InputForm extends StatelessWidget {
               : '${zones.length} zones de saisie, dans l\'ordre où le curseur '
                     'les parcourt (SUITE et RETOUR) :',
         ),
-        for (var i = 0; i < zones.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(left: 12, top: 2),
-            child: Text(describe(i, zones[i]), key: Key('input-zone-$i')),
-          ),
         const SizedBox(height: 4),
-        Row(
-          children: [
-            const Flexible(
-              child: Text(
-                'Glissez une zone sur l\'aperçu pour la placer, tirez sa '
-                'poignée pour la redimensionner. Le reste se règle dans le texte.',
-              ),
-            ),
-            if (onGoToPage != null)
-              TextButton(
-                onPressed: () => onGoToPage!(page, section: 'entree'),
-                child: const Text('Aller au texte'),
-              ),
-          ],
-        ),
+        for (var i = 0; i < zones.length; i++)
+          _zoneCard(context, i, zones[i], zones.length),
+        _addZoneButton(),
       ],
+    );
+  }
+
+  /// Le bouton qui lance le tracé d'une nouvelle zone sur l'aperçu.
+  Widget _addZoneButton() {
+    final add = onAddZone;
+    if (add == null) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const Key('add-zone-form'),
+        onPressed: add,
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('Ajouter une zone (à tracer sur l\'aperçu)'),
+      ),
+    );
+  }
+
+  /// La fiche de la zone [i] : sa place, sa forme, ses attributs et ses contrôles.
+  Widget _zoneCard(BuildContext context, int i, Object? zone, int count) {
+    final scheme = Theme.of(context).colorScheme;
+    if (zone is! YamlMap) {
+      return Text('${i + 1}. (à lire dans le texte)');
+    }
+    bool write(String key, Object? value) =>
+        apply((t) => setInputZoneParam(t, page, i, key, value));
+    String text(String key) => zone[key] == null ? '' : '${zone[key]}';
+    Widget number(String key, String label, {required bool required}) =>
+        CommitField(
+          key: Key('zone-$i-$key'),
+          width: 78,
+          label: label,
+          value: text(key),
+          onCommit: (v) {
+            final s = v.trim();
+            if (s.isEmpty) return required ? false : write(key, null);
+            final n = int.tryParse(s);
+            return n == null ? false : write(key, n);
+          },
+        );
+    Widget flag(String key, String label, Object on) => FilterChip(
+      key: Key('zone-$i-$key'),
+      visualDensity: VisualDensity.compact,
+      label: Text(label),
+      selected: zone[key] != null && zone[key] != false,
+      onSelected: (v) => write(key, v ? on : null),
+    );
+    const known = {
+      'nom',
+      'L',
+      'C',
+      'cols',
+      'ligs',
+      'max',
+      'curseur',
+      'encre',
+      'inversion',
+      'clignote',
+      'masque',
+      'casse',
+      'regex',
+      'erreur',
+    };
+    final other = [
+      for (final k in zone.keys)
+        if (!known.contains(k)) '$k',
+    ];
+    final selected = selectedZone == i;
+    return Card(
+      key: Key('zone-card-$i'),
+      margin: const EdgeInsets.only(bottom: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(
+          color: selected ? scheme.primary : scheme.outlineVariant,
+          width: selected ? 2 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onSelectZone == null ? null : () => onSelectZone!(i),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Zone ${i + 1}',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    key: Key('zone-up-$i'),
+                    tooltip: 'Plus tôt dans l\'ordre du curseur',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.arrow_upward, size: 18),
+                    onPressed: i == 0
+                        ? null
+                        : () =>
+                              apply((t) => moveInputZoneOrder(t, page, i, -1)),
+                  ),
+                  IconButton(
+                    key: Key('zone-down-$i'),
+                    tooltip: 'Plus tard dans l\'ordre du curseur',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.arrow_downward, size: 18),
+                    onPressed: i == count - 1
+                        ? null
+                        : () => apply((t) => moveInputZoneOrder(t, page, i, 1)),
+                  ),
+                  IconButton(
+                    key: Key('zone-delete-$i'),
+                    tooltip: 'Supprimer cette zone',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    onPressed: onDeleteZone == null
+                        ? null
+                        : () => onDeleteZone!(i),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  CommitField(
+                    key: Key('zone-$i-nom'),
+                    width: 110,
+                    label: 'Nom (variable)',
+                    value: text('nom'),
+                    onCommit: (v) =>
+                        write('nom', v.trim().isEmpty ? null : v.trim()),
+                  ),
+                  number('L', 'Ligne', required: true),
+                  number('C', 'Colonne', required: true),
+                  number('cols', 'Largeur', required: true),
+                  number('ligs', 'Lignes', required: false),
+                  number('max', 'Max', required: false),
+                  ColorPick(
+                    key: Key('zone-$i-encre'),
+                    label: 'encre',
+                    value: text('encre'),
+                    required: false,
+                    onChanged: (v) => write('encre', v.isEmpty ? null : v),
+                  ),
+                  Pick(
+                    key: Key('zone-$i-curseur'),
+                    width: 120,
+                    label: 'Curseur',
+                    value: text('curseur').isEmpty
+                        ? 'visible'
+                        : text('curseur'),
+                    items: const {
+                      'visible': 'Visible',
+                      'invisible': 'Invisible',
+                    },
+                    onChanged: (v) =>
+                        write('curseur', v == 'visible' ? null : v),
+                  ),
+                  Pick(
+                    key: Key('zone-$i-casse'),
+                    width: 130,
+                    label: 'Casse',
+                    value: text('casse'),
+                    items: _casses,
+                    onChanged: (v) => write('casse', v.isEmpty ? null : v),
+                  ),
+                  flag('inversion', 'Inversion', 'actif'),
+                  flag('clignote', 'Clignote', 'actif'),
+                  flag('masque', 'Masquée', true),
+                  CommitField(
+                    key: Key('zone-$i-regex'),
+                    width: 190,
+                    label: 'Forme attendue (regex)',
+                    value: text('regex'),
+                    onCommit: (v) => v.isEmpty
+                        ? apply(
+                            (t) => setInputZoneParam(
+                              setInputZoneParam(t, page, i, 'erreur', null),
+                              page,
+                              i,
+                              'regex',
+                              null,
+                            ),
+                          )
+                        : write('regex', v),
+                  ),
+                  if (text('regex').isNotEmpty)
+                    CommitField(
+                      key: Key('zone-$i-erreur'),
+                      width: 200,
+                      label: 'Message si refusée',
+                      value: text('erreur'),
+                      onCommit: (v) => write('erreur', v.isEmpty ? null : v),
+                    ),
+                  if (other.isNotEmpty)
+                    Tooltip(
+                      message:
+                          'Autres réglages (${other.join(', ')}) : à modifier '
+                          'dans le texte.',
+                      child: ActionChip(
+                        key: Key('zone-$i-extra'),
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.code, size: 14),
+                        label: Text('+${other.length}'),
+                        onPressed: onGoToPage == null
+                            ? null
+                            : () => onGoToPage!(page, section: 'entree'),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

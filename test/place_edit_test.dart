@@ -10,6 +10,7 @@ void main() {
   addAtTests();
   zoneTests();
   formZoneTests();
+  zoneEditTests();
   test('quelles instructions se placent', () {
     for (final n in [
       'position',
@@ -630,6 +631,157 @@ pages:
     expect(
       resizeInputZone(form, 'a', 1, 1, zone: 1),
       contains('cols: 11, ligs: 4, max: 30}'),
+    );
+  });
+}
+
+/// Ajouter, retirer, ordonner et régler les zones de saisie d'une page.
+void zoneEditTests() {
+  String page(String entree) =>
+      'debut: a\npages:\n  a:\n    ecran: [efface]\n$entree  b:\n    ecran: [efface]\n';
+  const none = '';
+  const field = '''
+    entree:
+      zonesaisie: {L: 24, C: 15, cols: 6, encre: rouge}
+      validation: [envoi]
+    action:
+      saisies:
+        - {touche: envoi, suivant: b}
+''';
+  const message = '''
+    entree:
+      zonemessage: {L: 3, ligs: 5, valeur: "x"}
+      validation: [envoi]
+    action:
+      saisies:
+        - {touche: envoi, suivant: b}
+''';
+  const zones = '''
+    entree:
+      zones:
+        - {nom: zone1, L: 5, C: 10, cols: 6}
+        - {nom: zone2, L: 8, C: 3, cols: 10, ligs: 3}
+      validation: [envoi]
+    action:
+      saisies:
+        - {touche: envoi, suivant: b}
+''';
+
+  test(
+    'ajouter une zone à une page sans saisie : zone, validation et règle',
+    () {
+      final t = addInputZone(page(none), 'a', row: 5, col: 4, cols: 12);
+      expect(
+        t,
+        contains(
+          '    entree:\n      zones:\n        - {nom: zone1, L: 5, C: 4, cols: 12}',
+        ),
+      );
+      expect(t, contains('      validation: [envoi]'));
+      expect(t, contains('        - {touche: envoi, suivant: a}'));
+      expect(inputZoneCount(t, 'a'), 1);
+      // La règle mène où on le dit.
+      expect(
+        addInputZone(page(none), 'a', row: 1, col: 1, next: 'b'),
+        contains('{touche: envoi, suivant: b}'),
+      );
+    },
+  );
+
+  test('ajouter une zone à une zonesaisie : elle devient la première', () {
+    final t = addInputZone(page(field), 'a', row: 8, col: 3, cols: 20, ligs: 3);
+    expect(
+      t,
+      contains(
+        '      zones:\n'
+        '        - {L: 24, C: 15, cols: 6, encre: rouge}\n'
+        '        - {nom: zone2, L: 8, C: 3, cols: 20, ligs: 3}',
+      ),
+    );
+    expect(t, isNot(contains('zonesaisie')));
+    expect(inputZoneCount(t, 'a'), 2);
+  });
+
+  test('ajouter une zone à une zonemessage : toute la largeur, en liste', () {
+    final t = addInputZone(page(message), 'a', row: 12, col: 5);
+    expect(t, contains('- {L: 3, C: 1, cols: 40, ligs: 5, valeur: x}'));
+    expect(t, contains('- {nom: zone2, L: 12, C: 5, cols: 10}'));
+  });
+
+  test('ajouter à une liste : à la fin, nom libre', () {
+    final t = addInputZone(page(zones), 'a', row: 12, col: 1, cols: 4);
+    expect(inputZoneCount(t, 'a'), 3);
+    expect(t, contains('{nom: zone3, L: 12, C: 1, cols: 4}'));
+    // Un nom déjà pris est évité.
+    final taken = page(zones).replaceFirst('nom: zone2', 'nom: zone3');
+    expect(
+      addInputZone(taken, 'a', row: 12, col: 1),
+      contains('{nom: zone4, L: 12'),
+    );
+  });
+
+  test('une zone qui recouvre une autre ou une touche réservée : refusé', () {
+    expect(
+      () => addInputZone(page(zones), 'a', row: 5, col: 12, cols: 4),
+      throwsA(isA<EditException>()),
+    );
+    final suite = field.replaceFirst('[envoi]', '[envoi, suite]');
+    expect(
+      () => addInputZone(page(suite), 'a', row: 8, col: 3),
+      throwsA(isA<EditException>()),
+    );
+    expect(
+      () => addInputZone(page(none), 'inconnue', row: 1, col: 1),
+      throwsA(isA<EditException>()),
+    );
+  });
+
+  test('retirer une zone : l\'autre reste, la dernière retire la saisie', () {
+    final t = removeInputZone(page(zones), 'a', 0);
+    expect(t, contains('{nom: zone2, L: 8, C: 3, cols: 10, ligs: 3}'));
+    expect(t, isNot(contains('zone1')));
+    expect(inputZoneCount(t, 'a'), 1);
+    final empty = removeInputZone(t, 'a', 0);
+    expect(empty, isNot(contains('entree')));
+    expect(empty, isNot(contains('action')));
+    expect(inputZoneCount(empty, 'a'), 0);
+    // Une zonesaisie seule : pareil.
+    expect(removeInputZone(page(field), 'a', 0), isNot(contains('entree')));
+    expect(
+      () => removeInputZone(page(zones), 'a', 5),
+      throwsA(isA<EditException>()),
+    );
+  });
+
+  test('ordre des zones : on échange deux zones voisines', () {
+    final t = moveInputZoneOrder(page(zones), 'a', 0, 1);
+    expect(t.indexOf('nom: zone2'), lessThan(t.indexOf('nom: zone1')));
+    expect(
+      () => moveInputZoneOrder(page(zones), 'a', 0, -1),
+      throwsA(isA<EditException>()),
+    );
+    expect(
+      () => moveInputZoneOrder(page(field), 'a', 0, 1),
+      throwsA(isA<EditException>()),
+    );
+  });
+
+  test('régler une clé d\'une zone : écrire, retirer', () {
+    var t = setInputZoneParam(page(zones), 'a', 1, 'max', 20);
+    expect(t, contains('ligs: 3, max: 20}'));
+    t = setInputZoneParam(t, 'a', 1, 'max', null);
+    expect(t, isNot(contains('max')));
+    t = setInputZoneParam(t, 'a', 0, 'encre', 'jaune');
+    expect(t, contains('{nom: zone1, L: 5, C: 10, cols: 6, encre: jaune}'));
+    // Une clé invalide pour le serveur : refusé.
+    expect(
+      () => setInputZoneParam(page(zones), 'a', 1, 'max', 99),
+      throwsA(isA<EditException>()),
+    );
+    // La zonesaisie se règle comme une zone.
+    expect(
+      setInputZoneParam(page(field), 'a', 0, 'casse', 'majuscules'),
+      contains('casse: majuscules'),
     );
   });
 }
