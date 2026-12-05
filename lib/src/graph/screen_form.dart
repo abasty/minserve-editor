@@ -12,6 +12,7 @@ import 'library.dart';
 import 'macro_call.dart';
 import 'minget_panel.dart' show mingetParamTypes;
 import 'page_forms.dart';
+import 'row_anchor.dart';
 import 'service_edit.dart';
 
 /// Les instructions qu'on peut ajouter à un écran, avec de quoi les écrire :
@@ -102,11 +103,18 @@ class _ScreenFormState extends State<ScreenForm> {
   /// quand on la choisit ailleurs (sur l'aperçu).
   final _rowContexts = <int, BuildContext>{};
 
+  /// L'instruction qui vient d'être montée ou descendue (sa nouvelle place).
+  int? _movedTo;
+
   @override
   void didUpdateWidget(ScreenForm old) {
     super.didUpdateWidget(old);
     final selected = widget.selected;
-    if (selected != null && selected != old.selected) {
+    // Une instruction qu'on vient de monter ou descendre est restée là où elle
+    // était à l'écran : pas la peine de l'y ramener.
+    final moved = _movedTo;
+    _movedTo = null;
+    if (selected != null && selected != old.selected && selected != moved) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final row = _rowContexts[selected];
         if (mounted && row != null && row.mounted) {
@@ -151,6 +159,19 @@ class _ScreenFormState extends State<ScreenForm> {
       ),
     );
     if (done) setState(_checked.clear);
+  }
+
+  /// Monte ou descend l'instruction [index] : elle reste choisie à sa nouvelle
+  /// place.
+  void _move(int index, int delta) {
+    final row = _rowContexts[index];
+    if (apply((t) => moveScreenItem(t, page, index, delta))) {
+      _movedTo = index + delta;
+      widget.onSelect?.call(index + delta);
+      // La ligne reste là où elle était à l'écran : la souris est toujours sur sa
+      // flèche.
+      keepRowInPlace(row, () => _rowContexts[index + delta]);
+    }
   }
 
   Widget _insert(BuildContext context, int at, {required Widget child}) {
@@ -311,9 +332,7 @@ class _ScreenFormState extends State<ScreenForm> {
                         icon: const Icon(Icons.arrow_upward, size: 18),
                         onPressed: item.index == 0
                             ? null
-                            : () => apply(
-                                (t) => moveScreenItem(t, page, item.index, -1),
-                              ),
+                            : () => _move(item.index, -1),
                       ),
                       IconButton(
                         key: Key('screen-down-${item.index}'),
@@ -322,9 +341,7 @@ class _ScreenFormState extends State<ScreenForm> {
                         icon: const Icon(Icons.arrow_downward, size: 18),
                         onPressed: item.index == items.length - 1
                             ? null
-                            : () => apply(
-                                (t) => moveScreenItem(t, page, item.index, 1),
-                              ),
+                            : () => _move(item.index, 1),
                       ),
                       IconButton(
                         key: Key('screen-copy-${item.index}'),

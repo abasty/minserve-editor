@@ -78,6 +78,44 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
   });
 
+  testWidgets('règles : la flèche reste sous la souris après un déplacement', (
+    tester,
+  ) async {
+    await pumpEditor(tester, FakeFiles());
+    final rules = [
+      for (var i = 0; i < 14; i++)
+        '        - {choix: "c$i", touche: envoi, suivant: b}',
+    ];
+    await tester.enterText(
+      find.byKey(const Key('code')),
+      'debut: a\npages:\n  a:\n    ecran: [efface]\n'
+      '    entree: {zonesaisie: {L: 24, C: 1, cols: 3}, validation: [envoi]}\n'
+      '    action:\n      saisies:\n${rules.join('\n')}\n'
+      '  b:\n    ecran: [efface]\n',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('node-a')));
+    await tester.pump();
+    await tester.tap(find.text('Règles'));
+    await tester.pumpAndSettle();
+    final up = find.byKey(const Key('rule-up-9'));
+    await tester.ensureVisible(up);
+    await tester.pumpAndSettle();
+    final spot = tester.getCenter(up);
+    await tester.tapAt(spot);
+    await tester.pumpAndSettle();
+    // La hauteur est la même (le numéro « 10. » est plus large que « 9. » : la
+    // flèche peut glisser de quelques pixels vers la gauche).
+    expect(tester.getCenter(find.byKey(const Key('rule-up-8'))).dy, spot.dy);
+    // Un deuxième clic au même endroit la monte encore.
+    await tester.tapAt(spot);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byKey(const Key('rule-up-7'))).dy, spot.dy);
+    final text = codeText(tester);
+    expect(text.indexOf('"c9"'), lessThan(text.indexOf('"c7"')));
+    expect(text.indexOf('"c7"'), lessThan(text.indexOf('"c8"')));
+  });
+
   testWidgets('règles : réordonner', (tester) async {
     await open(tester, 'Règles');
     await tester.tap(find.byKey(const Key('rule-down-0')));

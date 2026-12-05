@@ -659,6 +659,135 @@ pages:
       },
     );
 
+    testWidgets(
+      'monter une instruction : la flèche reste sous la souris, on peut recommencer',
+      (tester) async {
+        final items = [
+          for (var i = 0; i < 14; i++) '      - ecrit: "ligne $i"',
+        ];
+        await openWith(
+          tester,
+          'debut: a\npages:\n  a:\n    ecran:\n${items.join('\n')}\n',
+        );
+        final tab = find.descendant(
+          of: find.byKey(const Key('page-tabs')),
+          matching: find.text('Écran'),
+        );
+        await tester.ensureVisible(tab);
+        await tester.tap(tab);
+        await tester.pumpAndSettle();
+        final up = find.byKey(const Key('screen-up-9'));
+        await tester.ensureVisible(up);
+        await tester.pumpAndSettle();
+        final spot = tester.getCenter(up);
+        await tester.tapAt(spot);
+        await tester.pumpAndSettle();
+        // L'instruction 9 est devenue la 8, et sa flèche est au même endroit.
+        expect(selected(tester), 8);
+        expect(tester.getCenter(find.byKey(const Key('screen-up-8'))), spot);
+        // Un deuxième clic au même endroit la monte encore.
+        await tester.tapAt(spot);
+        await tester.pumpAndSettle();
+        expect(selected(tester), 7);
+        expect(tester.getCenter(find.byKey(const Key('screen-up-7'))), spot);
+        final text = codeText(tester);
+        expect(text.indexOf('ligne 9'), lessThan(text.indexOf('ligne 7')));
+        // Et la descendre : la flèche « bas » suit de la même façon.
+        final down = find.byKey(const Key('screen-down-7'));
+        final spotDown = tester.getCenter(down);
+        await tester.tapAt(spotDown);
+        await tester.pumpAndSettle();
+        expect(selected(tester), 8);
+        expect(
+          tester.getCenter(find.byKey(const Key('screen-down-8'))),
+          spotDown,
+        );
+      },
+    );
+
+    testWidgets(
+      'monter une zone : la flèche reste sous la souris, on peut recommencer',
+      (tester) async {
+        final zones = [
+          for (var i = 0; i < 6; i++)
+            '        - {nom: z$i, L: ${i * 3 + 2}, C: 4, cols: 5}',
+        ];
+        await openWith(tester, '''
+debut: a
+pages:
+  a:
+    ecran: [efface]
+    entree:
+      zones:
+${zones.join('\n')}
+      validation: [envoi]
+    action:
+      saisies:
+        - {touche: envoi, suivant: a}
+''');
+        await tester.tapAt(cell(tester, 14, 6)); // la zone 4 (ligne 14)
+        await tester.pumpAndSettle();
+        final up = find.byKey(const Key('zone-up-4'));
+        await tester.ensureVisible(up);
+        await tester.pumpAndSettle();
+        final spot = tester.getCenter(up);
+        await tester.tapAt(spot);
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(find.byKey(const Key('zone-up-3'))), spot);
+        await tester.tapAt(spot);
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(find.byKey(const Key('zone-up-2'))), spot);
+        final text = codeText(tester);
+        expect(text.indexOf('nom: z4'), lessThan(text.indexOf('nom: z2')));
+      },
+    );
+
+    testWidgets('monter, descendre une zone : elle reste choisie', (
+      tester,
+    ) async {
+      await openWith(tester, twoZones);
+      await tester.tapAt(cell(tester, 9, 5)); // la zone « texte » : 30 cases
+      await tester.pumpAndSettle();
+      expect(painter(tester).selected, hasLength(30));
+      await tester.ensureVisible(find.byKey(const Key('zone-up-1')));
+      await tester.tap(find.byKey(const Key('zone-up-1')));
+      await tester.pumpAndSettle();
+      // Elle est maintenant la première, et c'est toujours elle qui est choisie.
+      expect(
+        codeText(tester).indexOf('nom: texte'),
+        lessThan(codeText(tester).indexOf('nom: pseudo')),
+      );
+      expect(painter(tester).selected, hasLength(30));
+      await tester.ensureVisible(find.byKey(const Key('zone-down-0')));
+      await tester.tap(find.byKey(const Key('zone-down-0')));
+      await tester.pumpAndSettle();
+      expect(painter(tester).selected, hasLength(30));
+      expect(painter(tester).handle, (10, 12));
+    });
+
+    testWidgets('monter, descendre une instruction : elle reste choisie', (
+      tester,
+    ) async {
+      await openPage(tester);
+      await tester.tapAt(cell(tester, 3, 7)); // « Bonjour » : élément 2
+      await tester.pumpAndSettle();
+      expect(selected(tester), 2);
+      await tester.ensureVisible(find.byKey(const Key('screen-up-2')));
+      await tester.tap(find.byKey(const Key('screen-up-2')));
+      await tester.pumpAndSettle();
+      expect(selected(tester), 1);
+      expect(
+        codeText(tester).indexOf('ecrit: "Bonjour"'),
+        lessThan(codeText(tester).indexOf('position: {L: 3')),
+      );
+      await tester.ensureVisible(find.byKey(const Key('screen-down-1')));
+      await tester.tap(find.byKey(const Key('screen-down-1')));
+      await tester.pumpAndSettle();
+      expect(selected(tester), 2);
+      // Le « Bonjour » est toujours celui qui est surligné sur l'aperçu.
+      expect(painter(tester).selected, isNotEmpty);
+    });
+
     testWidgets('l\'ordre des zones : les flèches échangent deux zones', (
       tester,
     ) async {
