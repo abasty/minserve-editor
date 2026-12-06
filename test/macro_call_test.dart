@@ -15,12 +15,12 @@ macros:
       - {nom: texte, type: texte, defaut: "salut"}
       - {nom: gras, type: booleen, defaut: false}
     ecran:
-      - position: {ligne: $1, col: 1}
+      - position: {L: $1, C: 1}
       - ecrit: $2
   vide:
     - efface
   oldie:
-    - position: {ligne: $1, col: 1}
+    - position: {L: $1, C: 1}
 pages:
   a:
     ecran:
@@ -72,7 +72,7 @@ void main() {
     expect(fullMacroArgs(macros['trait']!, call.args), [7, 'a, b', false]);
     expect(readMacroCall('efface'), isNull);
     expect(readMacroCall('macro: 3'), isNull);
-    expect(readMacroCall('position: {ligne: 1, col: 1}'), isNull);
+    expect(readMacroCall('position: {L: 1, C: 1}'), isNull);
   });
 
   test('arguments refusés d\'après les paramètres déclarés', () {
@@ -158,7 +158,7 @@ pages:
   a:
     ecran:
       - efface
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "Menu"
       - ecrit: "fin"
 ''';
@@ -212,7 +212,7 @@ void extractTests() {
     await tester.tap(find.byKey(const Key('extract-use-2')));
     await tester.pumpAndSettle();
     // Deux paramètres de même nom : refusé.
-    await tester.enterText(find.byKey(const Key('extract-pname-2')), 'ligne');
+    await tester.enterText(find.byKey(const Key('extract-pname-2')), 'L');
     await tester.pumpAndSettle();
     expect(find.text('Déjà utilisé'), findsWidgets);
     await tester.enterText(find.byKey(const Key('extract-pname-2')), 'texte');
@@ -224,13 +224,10 @@ void extractTests() {
       text,
       contains('- efface\n      - macro: [titre]\n      - ecrit: "fin"'),
     );
-    expect(text, contains(r'- position: {ligne: $1, col: 5}'));
+    expect(text, contains(r'- position: {L: $1, C: 5}'));
     expect(text, contains(r'- ecrit: "$2"'));
     final s = Service.parseString(text);
-    expect(s.macros['titre']!.parameters.map((p) => p.name), [
-      'ligne',
-      'texte',
-    ]);
+    expect(s.macros['titre']!.parameters.map((p) => p.name), ['L', 'texte']);
     // L'appel s'affiche avec ses champs.
     expect(find.byKey(const Key('screen-a-1-macro-name')), findsOneWidget);
   });

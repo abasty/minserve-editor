@@ -161,6 +161,22 @@ class DesktopFileAccess implements FileAccess {
     await writeServiceFile(target, text);
     return OpenedFile(_baseName(target), text, path: target);
   }
+
+  @override
+  Future<String?> saveBytes(String name, Uint8List bytes) async {
+    var target = await FilePicker.platform.saveFile(
+      dialogTitle: 'Exporter le service',
+      fileName: name,
+    );
+    if (target == null) return null;
+    if (!_baseName(target).contains('.')) target = '$target.tgz';
+    try {
+      await File(target).writeAsBytes(bytes);
+    } on FileSystemException catch (e) {
+      throw FileAccessException('${e.message} : $target');
+    }
+    return _baseName(target);
+  }
 }
 
 /// Les assets d'un dossier du disque, avec les règles du serveur : un chemin

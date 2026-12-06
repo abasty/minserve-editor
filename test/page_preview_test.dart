@@ -13,11 +13,11 @@ pages:
   accueil:
     ecran:
       - efface
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "Bonjour"
       - affiche: absent.vdt
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 3}
+      zonesaisie: {L: 24, C: 1, cols: 3}
       validation: [envoi]
     action:
       saisies:

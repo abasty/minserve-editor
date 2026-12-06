@@ -7,7 +7,7 @@ debut: a
 macros:
   # le trait
   trait:
-    - position: {ligne: $1, col: 1}
+    - position: {L: $1, C: 1}
     - repete: {caractere: "-", nombre: 10}
   double:
     description: "Deux traits"
@@ -32,7 +32,7 @@ pages:
           ecran:
             - macro: [double]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi]
     action:
       saisies:

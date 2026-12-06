@@ -442,7 +442,10 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        `fond` et `cadre-3d`, **finalisés par l'auteur** dans `minserve/example/exemple-lib.yaml` et copiés tels
        quels (paramètres `L`, `C`, `ligs`, `cols`, `couleur`, `bord` pour `fond` ; sans `bord` pour `cadre-3d` ;
        seuls les commentaires d'en-tête ont été mis à jour) ; `option` (une ligne de menu), remise ensuite avec
-       les paramètres `L`, `C`, `cols` (largeur de la barre), `car` (le caractère du choix) et `texte`. Règles du fichier : la clé de chaque macro seule sur sa ligne, des
+       les paramètres `L`, `C`, `cols` (largeur de la barre), `car` (le caractère du choix) et `texte`. Les paramètres suivent les conventions de nommage du manuel (§3.9) : `L`, `C` (origine),
+       `ligs`, `cols` (nombres de lignes et de colonnes), `encre`, `fond` (couleurs), dans cet ordre ;
+       l'extraction de minget propose les mêmes noms (`ligne` → `L`, `col` → `C`, `hauteur` → `ligs`,
+       `largeur` → `cols`, `texte` de `couleur` → `encre`, `couleur` d'un `rectangle` → `fond`). Règles du fichier : la clé de chaque macro seule sur sa ligne, des
        commentaires juste au-dessus (copiés avec la définition), des définitions autonomes. Dans le
        panneau Mingets, l'icône bibliothèque ouvre la liste des modèles (`library.dart` : `LibraryMinget`,
        `loadLibrary`), avec la même mise en page que les mingets du service : aperçu avec arguments d'essai
@@ -473,7 +476,95 @@ Chaque étape est livrable et utile seule ; on s'arrête après chacune.
        dans le navigateur (même format), plus « Exporter » / « Importer » un fichier `.yaml` de bibliothèque
        pour la partager ou la sauvegarder. Les modèles personnels s'affichent dans la même liste, avec une
        étiquette qui les distingue de ceux livrés.
-9. **Édition directe sur l'aperçu** (§5.3).
+9. **Édition directe sur l'aperçu** (§5.3), en trois temps :
+   - **9a, qui a écrit quelle case (faite)** : `minserve_core` expose `ServicePage.screenOrigins`, parallèle
+     à `screen` : pour chaque instruction développée, le numéro de l'élément de la liste `ecran` du texte
+     qui l'a produite (appel de macro, `fois` : tous les mêmes numéros ; un `si` est un seul élément). Côté
+     éditeur, `cellOrigins` (`lib/src/preview/cell_origins.dart`) rend les instructions d'une page une par une
+     dans un terminal et note après chacune les cases dont le contenu ou les attributs ont changé :
+     `CellOrigins.at(ligne, col)` donne l'élément qui a écrit la case en dernier (`null` : case non
+     touchée par la page), `cellsOf(élément)` les cases d'un élément. Une instruction qui réécrit ce qu'une
+     autre avait déjà écrit à l'identique ne prend pas la case. 14 ms au pire sur les pages de
+     `example/service.yaml` (147 instructions). Rien n'est encore visible dans l'interface.
+   - **9b, cliquer pour choisir (faite)** : sur l'aperçu en grand d'une page (modifiable), `ScreenPick`
+     (`lib/src/preview/screen_pick.dart`) rend l'écran sensible au pointeur : la case survolée désigne
+     l'élément de la liste `ecran` qui l'a écrite (`CellOrigins.at`), ses cases sont colorées (bleu) et le curseur
+     devient une main ; un clic le choisit dans l'onglet Écran (qui s'ouvre au besoin, la ligne défile jusqu'à la
+     vue) ; l'élément choisi reste coloré (ambre), aussi quand on le choisit dans la liste. Un clic sur une
+     case que la page n'a pas écrite ne fait rien. Quand l'aperçu ne montre qu'un morceau (« jusqu'à n » ou
+     « n seule »), les numéros sont décalés pour rester ceux de la page (`itemOffset`). Un caractère en
+     double hauteur est à son élément sur ses deux lignes.
+   - **9c, modifier sur l'aperçu**, en plusieurs temps :
+     - **9c-1, placer (fait ; le mode « placer » par un clic a été retiré ensuite, on place en glissant, voir
+       9c-2)** : `placeScreenItem` écrit la place d'une instruction qui se place (`position`, `rectangle`,
+       `paragraphe`, `ecrit`, `repete`, `affiche`, `date`, `heure`, appel de macro). `position`, `rectangle` et
+       `paragraphe` changent leur `L` et leur `C` (le reste de leur texte et leur style ne bougent pas). Un texte
+       et les autres instructions qui écrivent au curseur règlent la `position` qui les précède si seuls des
+       attributs (couleur, taille, graphique...) sont entre elle et lui ; sinon une `position` est ajoutée juste
+       avant ces attributs, jamais après (une `position` annule les attributs). L'instruction reste choisie
+       (elle est décalée d'un cran si une `position` a été ajoutée). Chaque opération est un « défaire ». Limites : une instruction en double
+       hauteur se place par sa ligne du bas (celle de la `position`) ; un appel de macro se place
+       (clic ou glisser) par ses paramètres entiers `L` et `C` (convention du manuel §3.9), si la macro est en
+       forme étendue ; sans `C`, seule la ligne bouge ; sans `L`, ou avec un argument en expression
+       (`"$(...)"`) pour un déplacement, l'appel n'est pas placeable. Les valeurs sont ramenées aux `min`/`max`
+       du paramètre, et le serveur peut refuser une place qui sortirait de l'écran.
+     - **Noms des clés d'écran (fait ; voir `documents/HARMONISATION-NOMS.md` de Minserve)** : les clés des
+       instructions s'appellent `L`, `C`, `dL`, `dC`, `cols`, `ligs`, `encre` et `fond` ; le serveur n'accepte plus
+       `ligne`, `col`, `largeur`, `hauteur`, `longueur`, `texte` (de `couleur`) ni `couleur` (d'un rectangle, d'un
+       paragraphe, d'une zone). L'éditeur n'écrit et ne lit que les nouveaux noms (formulaires de l'onglet Écran
+       et de la zone de saisie, placer, déplacer, rectangle, instructions ajoutées depuis la liste, zone d'une
+       nouvelle page, bibliothèque, noms proposés à l'extraction d'un minget). Un service écrit avec les anciens
+       noms est refusé (le message de l'erreur donne le nom à employer) : un bouton « Passer aux nouveaux noms »
+       (icône baguette, barre du haut) apparaît alors, applique `migrateKeyNames` de `minserve_core` en une
+       seule étape d'historique, et la barre d'état le rappelle.
+     - **9c-2, glisser (fait)** : l'aperçu en grand reçoit les événements du pointeur directement (`Listener`,
+       pas de seuil de glisser : un glisser commence en quittant la case de départ, sur la même case c'est un
+       clic). **Déplacer** : glisser un élément qui se place (mêmes instructions qu'en 9c-1) le choisit et le
+       déplace de l'écart en lignes et colonnes (`shiftScreenItem` : sa place écrite dans le service —
+       `screenItemPlace`, qui lit sa propre table ou la `position` qui le gouverne — plus l'écart, ramenée dans
+       l'écran ; sans place écrite, la case où commence ce qu'il écrit, `CellOrigins.anchorOf`, sert de repère) ;
+       pendant le glisser, l'élément est montré en vert à sa future place. Un appel de macro se glisse par ses
+       paramètres `L` et `C` (voir 9c-1) ; un élément qui n'écrit rien ne se glisse pas. **Redimensionner** :
+       l'élément choisi qui a une taille (`rectangle`, `paragraphe`, ou appel de macro à paramètre entier `ligs`
+       et/ou `cols`) montre une poignée en bas à droite de ses cases (curseur de redimensionnement au survol) ;
+       les cases de l'élément choisi (surbrillance, poignée, fantôme du glisser) sont son *empreinte* :
+       l'élément rendu seul sur un écran effacé, en ne gardant que les cases qui se distinguent d'une case vide
+       (`CellOrigins.footprintOf` ; les attributs sans effet visible, ou ce qui est dessous, ne comptent pas) ; un
+       élément qui ne se rend pas seul (texte sans `position`, `si`) garde les cases qu'il a changées sur la page. Le survol et
+       le clic suivent la même empreinte (`CellOrigins.pickAt` : le dernier élément dont l'empreinte couvre la case) ; la tirer ajoute l'écart en lignes et colonnes (`resizeScreenItem`, `screenItemSizeAxes`), la taille restant
+       d'au moins 1, dans l'écran et dans les `min`/`max` des paramètres de la macro ; une macro qui n'a que `cols`
+       ne change que de largeur. **Ajouter** : le bouton « Ajouter une instruction » (à droite de la barre
+       de la page, onglet Écran) ouvre la même liste que le formulaire (instructions, mingets du service,
+       modèles de la bibliothèque), demande les arguments d'un minget, puis, si l'instruction se place
+       (`position`, texte, `rectangle`, `paragraphe`, appel de macro à paramètre `L`...), laisse désigner sa
+       place sur l'aperçu : un clic place le coin, un glisser désigne aussi la taille (`ligs`, `cols`) pour
+       celles qui en ont une (`addScreenItemAt`). L'instruction est ajoutée après l'instruction choisie (à la
+       fin sinon), puis choisie ; un texte reçoit sa `position`. Une instruction sans place s'ajoute tout de
+       suite. Le même bouton annule l'attente. **Supprimer** : la touche Suppr (ou Retour arrière) quand l'écran de
+       l'aperçu a le clavier (on l'a en le touchant), ou l'icône corbeille de la barre, retire l'instruction
+       choisie (`removeScreenItem`) ; un seul « défaire ». Une `position` qui la précédait reste : elle se supprime
+       de la même façon.
+       **Zone de saisie** : quand elle se voit (page entière, curseur visible, zone dessinée), la zone de la page
+       (`zonesaisie` ou `zonemessage`) se désigne sur l'aperçu comme une instruction (numéro `kZoneItem`, elle est
+       au-dessus de ce qui est dessous) : la toucher la choisit et ouvre l'onglet Saisie ; la glisser change sa
+       place (`moveInputZone` : `L` et `C` d'une `zonesaisie`, `L` seulement d'une `zonemessage`, qui fait toute la
+       largeur) ; sa poignée règle `cols` d'une `zonesaisie`, `ligs` d'une `zonemessage` (`resizeInputZone`). Ni
+       ajout ni suppression : `entree` et `action` vont ensemble, on les crée par l'onglet Règles. **Plusieurs
+       zones** (`zones:`, voir le manuel de Minserve §4.3) : chaque zone se désigne sous son numéro
+       (`zoneItem(i)`), se glisse (`moveInputZone(..., zone: i)`) et se redimensionne dans les deux sens
+       (`resizeInputZone` : `cols`, `ligs` — la clé s'ajoute quand une zone d'une ligne grandit —, et `max` est
+       ramené à la surface sans jamais rendre un état intermédiaire invalide). L'onglet Saisie montre une fiche par
+       zone, dans l'ordre du curseur : `nom` (la variable), `L`, `C`, largeur, lignes, `max`, encre,
+       curseur, casse, inversion, clignotement, masque, `regex` et son message (`setInputZoneParam` ; les
+       autres clés, `caractere`, `valeur`, restent dans le texte, signalées par une puce), des flèches pour
+       l'ordre (`moveInputZoneOrder`) et une corbeille. **Ajouter** une zone (bouton de la barre de la page ou
+       de l'onglet) se trace sur l'aperçu : un glisser donne sa place et sa taille, un clic une zone de 10
+       colonnes (`addInputZone`) ; une page sans saisie reçoit `entree` (une zone, ENVOI) et `action` (une
+       règle vers elle-même), une `zonesaisie` ou `zonemessage` passe en liste `zones` (la zone existante
+       devient la première), la nouvelle zone reçoit un nom libre (`zone2`...). **Supprimer** (corbeille, ou
+       Suppr sur l'aperçu) : la dernière zone retire aussi `entree` et `action`, après confirmation qui dit
+       combien de règles partent avec elle (`removeInputZone`). L'ancien outil « Rectangle » est remplacé par cela. Chaque opération est un « défaire ».
+       Une taille que le serveur refuse est refusée avec son message, texte inchangé.
 
 Les étapes 6 à 8 peuvent s'intervertir selon l'envie : l'aperçu apporte beaucoup à peu de frais
 une fois `minterm_view` extrait.
@@ -669,3 +760,42 @@ Classées de la plus utile à la plus lourde ; aucune n'est décidée.
 Les étapes D se glissent entre les étapes 8 et 9 du §8 selon l'envie ; D1 et D2 n'ont aucune dépendance avec les
 mingets. Tests : `DesktopFileAccess` se teste avec un dossier temporaire (pas d'interface graphique) ; le
 reste réutilise les doubles `FakeFiles` existants.
+
+## 12. Le navigateur : un dossier en place (Chrome, Edge)
+
+Le navigateur ne montait aucun fichier : on importait un YAML et on le téléchargeait. Avec l'API « File System
+Access » (`showDirectoryPicker`, Chrome, Edge, Opera), la personne choisit le **dossier du service** et
+l'éditeur y lit et y écrit comme sur le bureau : `service.yaml` en place, et le dossier `assets/`. Les autres
+navigateurs (Firefox, Safari) gardent l'import et le téléchargement (`BrowserFileAccess`). Ce dossier peut être
+n'importe quel dossier local, y compris un montage `sshfs` d'un serveur. L'application peut être servie par
+GitHub Pages : rien ne tourne côté serveur.
+
+- **`DirectoryBackend`** (`directory_backend.dart`) : le dossier vu comme un petit système de fichiers
+  (lister, lire, écrire, supprimer, date), avec des chemins relatifs. `FsaDirectory` (`fsa_web.dart`,
+  `dart:js_interop`, compilé pour le web seulement) l'implémente avec les poignées du navigateur ; l'écriture
+  passe par `createWritable` : le navigateur n'installe le fichier qu'à `close`, jamais à moitié écrit.
+  `MemoryBackend` (`test/support_memory_backend.dart`) sert aux essais.
+- **`WebFileAccess`** (`web_files.dart`) : `open()` choisit un dossier et ouvre le seul fichier `.yaml` ; s'il y en a plusieurs, une
+  liste (`chooser`, fenêtre de l'éditeur ; `service.yaml` en premier) demande lequel, et sans liste c'est
+  `service.yaml`, sinon une erreur qui le dit ; « Enregistrer » le réécrit en place ; un nouveau service ou
+  « Enregistrer sous » demande un dossier et ne remplace jamais un fichier existant sans le dire. Les « chemins »
+  (`web:<n>/service.yaml`) ne valent que pendant la session du navigateur. Les modifications faites ailleurs sont
+  vues par une relecture de la date du fichier toutes les 2 s (le navigateur n'envoie pas d'événement).
+- **`WebAssets`** : les fichiers de `assets/` sont lus en mémoire à l'ouverture (les aperçus lisent sans
+  attendre ; `AssetSource` est synchrone) ; un ajout ou une suppression est faite en mémoire tout de suite, puis
+  écrite dans le dossier dans l'ordre ; une écriture qui échoue arrive par `FileErrors.errors` (message dans
+  la barre d'état). Un autre dossier d'assets se choisit comme sur le bureau.
+- **Tests** : `web_files_test.dart` (dossier en mémoire, dans la machine virtuelle) et `fsa_web_test.dart`
+  (`flutter test --platform chrome` : le vrai `FsaDirectory` sur le système de fichiers privé du navigateur,
+  sans fenêtre de choix). **Non essayé à la main** : la fenêtre de choix du dossier et la confirmation
+  d'accès de Chrome, ni l'hébergement sur GitHub Pages.
+- **Dossiers gardés d'une session à l'autre** : chaque dossier ouvert ou enregistré est gardé dans IndexedDB
+  (`IdbFolderStore`, qui sait ranger les poignées de dossier ; `FolderStore` côté logique ; 8 au plus, le plus
+  récent d'abord, un même dossier et fichier une seule fois : `DirectoryBackend.isSame`). L'icône d'historique
+  de la barre liste les « dossier/fichier » gardés ; en choisir un appelle `WebFileAccess.reopen`, qui demande
+  l'accès (`requestAccess` : `queryPermission` puis `requestPermission`, ce dernier exige le clic) puis ouvre le
+  fichier, ses assets compris. Accès refusé : message, le dossier reste ; dossier ou fichier disparu : message
+  et retrait de la liste ; « Vider la liste » l'efface. Le test `fsa_web_test.dart` relit les poignées par une
+  seconde connexion à la base. **Non essayé à la main** : la demande d'accès de Chrome (« Autoriser à chaque
+  visite » selon la version).
+- **À faire** : déploiement sur GitHub Pages.

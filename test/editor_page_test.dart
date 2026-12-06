@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,15 @@ class FakeFiles implements FileAccess {
 
   @override
   final bool savesInPlace;
+
+  /// Les exports : nom proposé et octets.
+  final exported = <(String, Uint8List)>[];
+
+  @override
+  Future<String?> saveBytes(String name, Uint8List bytes) async {
+    exported.add((name, bytes));
+    return name;
+  }
 
   /// Les assets que « le disque » donne au service enregistré.
   AssetSource? assets;
@@ -89,7 +99,7 @@ class FakeFiles implements FileAccess {
 
 Future<void> pumpEditor(
   WidgetTester tester,
-  FakeFiles files, {
+  FileAccess files, {
   OpenedFile? file,
   String? message,
   bool guardClose = false,
@@ -211,7 +221,7 @@ pages:
   a:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi]
     action:
       saisies:

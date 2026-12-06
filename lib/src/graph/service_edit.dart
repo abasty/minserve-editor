@@ -14,6 +14,8 @@ import 'package:minserve_core/minserve_core.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/yaml_edit.dart';
 
+import 'macro_call.dart' show macroCallText;
+
 /// Une modification refusée, avec la raison en français.
 class EditException implements Exception {
   EditException(this.message);
@@ -418,7 +420,7 @@ String addRule(
     final last = _lastLine(page, lines, page.span.start.line);
     lines.insertAll(last + 1, [
       '${pad}entree:',
-      '$pad  zonesaisie: {ligne: 24, col: 1, longueur: ${c?.length ?? 1}, '
+      '$pad  zonesaisie: {L: 24, C: 1, cols: ${c?.length ?? 1}, '
           'curseur: ${c != null ? 'visible' : 'invisible'}}',
       '$pad  validation: [$key]',
       '${pad}action:',
@@ -549,17 +551,30 @@ String moveRule(String text, String page, int index, int delta) {
     throw EditException('Cette règle ne peut pas bouger.');
   }
   _requireValid(text);
-  // On échange les lignes des deux règles : seul le texte change de place.
+  return _checked(
+    _swapItems(text, ['pages', page, 'action', 'saisies'], index, to, 'règle'),
+  );
+}
+
+/// Échange deux éléments d'une liste écrits chacun sur une ligne : seul leur
+/// texte change de place.
+String _swapItems(
+  String text,
+  List<Object> listPath,
+  int index,
+  int to,
+  String what,
+) {
   final e = YamlEditor(text);
-  final a = e.parseAt(['pages', page, 'action', 'saisies', index]);
-  final b = e.parseAt(['pages', page, 'action', 'saisies', to]);
+  final a = e.parseAt([...listPath, index]);
+  final b = e.parseAt([...listPath, to]);
   final first = a.span.start.offset < b.span.start.offset ? a : b;
   final second = identical(first, a) ? b : a;
   final firstText = first.span.text;
   final secondText = second.span.text;
   if (firstText.contains('\n') || secondText.contains('\n')) {
     throw EditException(
-      'Cette règle s\'écrit sur plusieurs lignes : déplacez-la dans le texte.',
+      'Cette $what s\'écrit sur plusieurs lignes : déplacez-la dans le texte.',
     );
   }
   final out = text.replaceRange(
@@ -567,12 +582,10 @@ String moveRule(String text, String page, int index, int delta) {
     second.span.end.offset,
     firstText,
   );
-  return _checked(
-    out.replaceRange(
-      first.span.start.offset,
-      first.span.end.offset,
-      secondText,
-    ),
+  return out.replaceRange(
+    first.span.start.offset,
+    first.span.end.offset,
+    secondText,
   );
 }
 
@@ -648,7 +661,7 @@ accessOf(String text, String page) {
 // --- L'écran d'une page ---
 
 /// Une instruction de l'`ecran` d'une page, telle qu'elle est écrite dans le
-/// texte : `efface`, `position: {ligne: 3, col: 5}`...
+/// texte : `efface`, `position: {L: 3, C: 5}`...
 class ScreenItem {
   const ScreenItem(this.index, this.text, this.name, this.multiline);
 
@@ -897,9 +910,9 @@ String moveScreenItem(String text, String page, int index, int delta) {
 }
 
 /// Écrit le paramètre [key] de l'instruction [index] de l'écran de [page], par
-/// exemple `ligne` de `position: {ligne: 3, col: 5}` ([name] est `position`).
-/// [value] à `null` retire le paramètre. Seules les tables écrites en ligne
-/// (`{...}`) se modifient ainsi ; le reste du texte ne change pas.
+/// exemple `L` de `position: {L: 3, C: 5}` ([name] est `position`). [value] à
+/// `null` retire le paramètre. Seules les tables écrites en ligne (`{...}`) se
+/// modifient ainsi ; le reste du texte ne change pas.
 String setScreenParam(
   String text,
   String page,
@@ -1146,7 +1159,7 @@ String duplicateMacro(String text, String from, String to) {
 // --- Extraire des instructions en minget ---
 
 /// Une valeur d'une instruction qu'on peut rendre variable en extrayant les
-/// instructions dans une macro : le `12` de `position: {ligne: 12, col: 4}`, le
+/// instructions dans une macro : le `12` de `position: {L: 12, C: 4}`, le
 /// texte d'un `ecrit`...
 class ExtractValue {
   const ExtractValue(this.item, this.path, this.value, this.type, this.name);
@@ -1212,7 +1225,7 @@ List<ExtractValue> extractableValues(
       found.add((i, [key], value.value as String, MacroType.texte, 'texte'));
     }
   }
-  // Des noms distincts : ligne, ligne2...
+  // Des noms distincts : L, L2...
   final used = <String, int>{};
   return [
     for (final (i, path, v, type, base) in found)
@@ -1539,4 +1552,745 @@ String addLibraryMacro(
     }
   }
   return _checked(_placeMacro(text, def, spaced: true));
+}
+
+// --- Placer une instruction à l'écran ---
+
+/// Les instructions qu'on peut placer sur une case de l'écran : celles qui ont
+/// leur propre place (`position`, `rectangle`, `paragraphe`) et celles qui
+/// s'écrivent là où est le curseur.
+const _placeable = {
+  'position',
+  'rectangle',
+  'paragraphe',
+  'ecrit',
+  'repete',
+  'affiche',
+  'date',
+  'heure',
+};
+
+/// Les instructions qui ne changent que l'apparence de ce qui suit : on peut les
+/// laisser entre une `position` et ce qu'elle place.
+const _attributeOnly = {
+  'couleur',
+  'souligne',
+  'inversion',
+  'clignote',
+  'doublehauteur',
+  'doublelargeur',
+  'doubletaille',
+  'taillenormale',
+  'graphique',
+  'texte',
+  'curseur',
+};
+
+/// Vrai si l'instruction [name] se place sur une case de l'écran.
+bool canPlaceScreenItem(String name) => _placeable.contains(name);
+
+/// Les numéros des paramètres `L` (ligne) et `C` (colonne) d'une macro écrite en
+/// forme étendue, quand ce sont des entiers : par convention (voir les macros de
+/// la bibliothèque), ce sont eux qui placent ce qu'elle dessine. `null` pour
+/// celui qu'elle n'a pas.
+({int? row, int? col}) macroPlaceParams(MacroDefinition? macro) {
+  if (macro == null || !macro.extended) return (row: null, col: null);
+  int? find(String name) {
+    for (var i = 0; i < macro.parameters.length; i++) {
+      final p = macro.parameters[i];
+      if (p.name == name && p.type == MacroType.entier) return i;
+    }
+    return null;
+  }
+
+  return (row: find('L'), col: find('C'));
+}
+
+/// Vrai si l'appel de [macro] se place sur l'écran : elle a un paramètre `L`
+/// (entier). Elle n'a pas forcément de `C` (un titre centré ne se déplace que
+/// verticalement).
+bool canPlaceMacroCall(MacroDefinition? macro) =>
+    macroPlaceParams(macro).row != null;
+
+/// Le nom de la macro appelée par l'instruction écrite [itemText]
+/// (`macro: [nom, ...]`), ou `null` si ce n'en est pas un appel.
+String? macroCallName(String itemText) => _macroCallOf(itemText)?.name;
+
+({String name, List<Object?> args})? _macroCallOf(String itemText) {
+  try {
+    final value = loadYaml(itemText);
+    if (value is! YamlMap || value.length != 1) return null;
+    final call = value['macro'];
+    if (call is! YamlList || call.isEmpty || call.first is! String) return null;
+    return (
+      name: call.first as String,
+      args: [for (final a in call.skip(1)) _plain(a)],
+    );
+  } on YamlException {
+    return null;
+  }
+}
+
+/// Les arguments de l'appel [call] de [macro] : ceux de l'appel, complétés par
+/// les valeurs par défaut.
+List<Object?> _callArgs(
+  MacroDefinition macro,
+  ({String name, List<Object?> args}) call,
+) => [
+  for (var i = 0; i < macro.parameters.length; i++)
+    i < call.args.length ? call.args[i] : macro.parameters[i].defaultValue,
+];
+
+/// Met le paramètre entier [at] de [args] à [absolute], ou à sa valeur plus
+/// [delta], dans les bornes `min`/`max` du paramètre. Sans effet si [at] est
+/// `null` ; refusé si la valeur de l'appel n'est pas un nombre (une expression).
+void _putInt(
+  MacroDefinition macro,
+  List<Object?> args,
+  int? at,
+  int? absolute,
+  int delta,
+) {
+  if (at == null) return;
+  final p = macro.parameters[at];
+  final current = args[at];
+  if (absolute == null && current is! int) {
+    throw EditException(
+      '« ${p.name} » n\'est pas écrit en nombre dans cet appel : modifiez-le '
+      'dans le texte.',
+    );
+  }
+  args[at] = (absolute ?? (current as int) + delta).clamp(
+    p.min ?? 0,
+    p.max ?? 1000000,
+  );
+}
+
+/// Réécrit l'appel de macro [index] avec le paramètre `L` à [row] et, s'il en a
+/// un, le paramètre `C` à [col] ; [row] et [col] sont ramenés dans les bornes des
+/// paramètres. `null` pour laisser un des deux tel quel.
+String _setMacroPlace(
+  String text,
+  String page,
+  int index, {
+  int? row,
+  int? col,
+  int dRow = 0,
+  int dCol = 0,
+}) {
+  final item = screenItems(text, page)[index];
+  final call = _macroCallOf(item.text);
+  if (call == null) throw EditException('Ce n\'est pas un appel de macro.');
+  final macro = Service.parseString(text).macros[call.name];
+  final place = macroPlaceParams(macro);
+  if (macro == null || place.row == null) {
+    throw EditException(
+      'La macro « ${call.name} » ne se place pas : elle n\'a pas de paramètre L '
+      '(entier).',
+    );
+  }
+  final args = _callArgs(macro, call);
+  void put(int? at, int? absolute, int delta) =>
+      _putInt(macro, args, at, absolute, delta);
+
+  put(place.row, row, dRow);
+  put(place.col, col, dCol);
+  return replaceScreenItem(text, page, index, macroCallText(macro, args));
+}
+
+/// Où est la `position` qui place l'instruction [index] : `(début, position)`.
+/// [début] est la place du début de la suite d'attributs qui la précède (où
+/// ajouter une `position` s'il n'y en a pas) ; [position] est le numéro de la
+/// `position` qui la gouverne (seuls des attributs sont entre elle et
+/// l'instruction), ou `null`.
+(int, int?) _governingPosition(List<ScreenItem> items, int index) {
+  var start = index;
+  while (start > 0 && _attributeOnly.contains(items[start - 1].name)) {
+    start--;
+  }
+  final before = start > 0 && items[start - 1].name == 'position'
+      ? start - 1
+      : null;
+  return (start, before);
+}
+
+/// La place écrite dans le service de l'instruction [index] de [page] :
+/// `(ligne, colonne)` de sa propre table (`position`, `rectangle`,
+/// `paragraphe`) ou de la `position` qui la gouverne. `null` si elle n'est pas
+/// connue (pas de `position`) ou si ce ne sont pas des entiers (une expression).
+(int, int)? screenItemPlace(String text, String page, int index) {
+  final items = screenItems(text, page);
+  if (index < 0 || index >= items.length) return null;
+  var at = index;
+  var name = items[index].name;
+  if (name != 'position' && name != 'rectangle' && name != 'paragraphe') {
+    final governing = _governingPosition(items, index).$2;
+    if (governing == null) return null;
+    at = governing;
+    name = 'position';
+  }
+  final table = valueAt(text, ['pages', page, 'ecran', at, name]);
+  if (table is! YamlMap) return null;
+  final row = table['L'];
+  final col = table['C'];
+  return row is int && col is int ? (row, col) : null;
+}
+
+/// Place l'instruction [index] de l'écran de [page] sur la case ([row], [col]).
+///
+/// - `position` change sa ligne et sa colonne ; `rectangle` et `paragraphe`
+///   changent les leurs (leur coin en haut à gauche).
+/// - `ecrit`, `repete`, `affiche`, `date` et `heure` s'écrivent là où est le
+///   curseur : on règle la `position` qui les précède, si elle les place
+///   toujours (seuls des attributs — couleur, taille... — sont entre elle et
+///   l'instruction) ; sinon on en ajoute une juste avant ces attributs. Une
+///   `position` annule les attributs : en insérer une après eux les perdrait.
+///
+/// Rend le nouveau texte et la place de l'instruction après la modification (elle
+/// avance d'un cran quand une `position` a été ajoutée avant elle).
+({String text, int index}) placeScreenItem(
+  String text,
+  String page,
+  int index,
+  int row,
+  int col,
+) {
+  _requireValid(text);
+  final items = screenItems(text, page);
+  if (index < 0 || index >= items.length) {
+    throw EditException('Cette instruction n\'existe pas.');
+  }
+  final name = items[index].name;
+  if (name == 'macro') {
+    return (
+      text: _setMacroPlace(text, page, index, row: row, col: col),
+      index: index,
+    );
+  }
+  if (!_placeable.contains(name)) {
+    throw EditException(
+      'L\'instruction « $name » ne se place pas sur l\'écran : choisissez un '
+      'texte, une position, un rectangle...',
+    );
+  }
+  String set(String t, int at, String kind) {
+    var out = setScreenParam(t, page, at, kind, 'L', row);
+    out = setScreenParam(out, page, at, kind, 'C', col);
+    return out;
+  }
+
+  if (name == 'position' || name == 'rectangle' || name == 'paragraphe') {
+    return (text: set(text, index, name), index: index);
+  }
+
+  final (start, governing) = _governingPosition(items, index);
+  if (governing != null) {
+    return (text: set(text, governing, 'position'), index: index);
+  }
+  final out = insertScreenItem(
+    text,
+    page,
+    start,
+    'position: {L: $row, C: $col}',
+  );
+  return (text: out, index: index + 1);
+}
+
+/// Déplace l'instruction [index] de [dRow] lignes et [dCol] colonnes : sa place
+/// actuelle ([screenItemPlace], ou [fallback] si le service ne la dit pas) plus
+/// l'écart, ramenée dans l'écran (lignes 0 à 24, colonnes 1 à 40).
+({String text, int index}) shiftScreenItem(
+  String text,
+  String page,
+  int index,
+  int dRow,
+  int dCol, {
+  (int, int)? fallback,
+}) {
+  _requireValid(text);
+  final items = screenItems(text, page);
+  if (index >= 0 && index < items.length && items[index].name == 'macro') {
+    return (
+      text: _setMacroPlace(text, page, index, dRow: dRow, dCol: dCol),
+      index: index,
+    );
+  }
+  final current = screenItemPlace(text, page, index) ?? fallback;
+  if (current == null) {
+    throw EditException(
+      'La place de cette instruction n\'est pas écrite en nombres : '
+      'modifiez-la dans le texte.',
+    );
+  }
+  return placeScreenItem(
+    text,
+    page,
+    index,
+    (current.$1 + dRow).clamp(0, 24),
+    (current.$2 + dCol).clamp(1, 40),
+  );
+}
+
+/// Les côtés dont la taille se règle : [ligs] (le nombre de lignes) et [cols]
+/// (le nombre de colonnes).
+typedef SizeAxes = ({bool ligs, bool cols});
+
+/// Les paramètres entiers `ligs` et `cols` d'une macro en forme étendue.
+({int? ligs, int? cols}) _macroSizeParams(MacroDefinition? macro) {
+  int? find(String name) {
+    if (macro == null || !macro.extended) return null;
+    for (var i = 0; i < macro.parameters.length; i++) {
+      final p = macro.parameters[i];
+      if (p.name == name && p.type == MacroType.entier) return i;
+    }
+    return null;
+  }
+
+  return (ligs: find('ligs'), cols: find('cols'));
+}
+
+/// Les côtés qu'on peut régler pour l'instruction [item] : `rectangle` et
+/// `paragraphe` ont `ligs` et `cols` ; un appel de [macro] a ceux de ses
+/// paramètres entiers nommés ainsi. `null` si rien ne se règle.
+SizeAxes? screenItemSizeAxes(ScreenItem item, MacroDefinition? macro) {
+  if (item.name == 'rectangle' || item.name == 'paragraphe') {
+    return (ligs: true, cols: true);
+  }
+  return item.name == 'macro' ? macroSizeAxes(macro) : null;
+}
+
+/// Les côtés qu'on peut régler pour un appel de [macro] : ceux de ses paramètres
+/// entiers `ligs` et `cols`, ou `null` si elle n'en a aucun.
+SizeAxes? macroSizeAxes(MacroDefinition? macro) {
+  final p = _macroSizeParams(macro);
+  return p.ligs == null && p.cols == null
+      ? null
+      : (ligs: p.ligs != null, cols: p.cols != null);
+}
+
+/// Change la taille de l'instruction [index] de l'écran de [page] de [dLigs]
+/// lignes et [dCols] colonnes (`rectangle`, `paragraphe`, ou appel de macro à
+/// paramètres `ligs` et `cols`). La taille reste dans l'écran (au moins 1) et dans
+/// les bornes des paramètres de la macro ; un côté qu'elle n'a pas est laissé.
+/// [ligs] et [cols], s'ils sont donnés, fixent la taille au lieu de l'écart.
+String resizeScreenItem(
+  String text,
+  String page,
+  int index,
+  int dLigs,
+  int dCols, {
+  int? ligs,
+  int? cols,
+}) {
+  _requireValid(text);
+  final items = screenItems(text, page);
+  if (index < 0 || index >= items.length) {
+    throw EditException('Cette instruction n\'existe pas.');
+  }
+  final name = items[index].name;
+  if (name == 'macro') {
+    final call = _macroCallOf(items[index].text);
+    if (call == null) throw EditException('Ce n\'est pas un appel de macro.');
+    final macro = Service.parseString(text).macros[call.name];
+    final size = _macroSizeParams(macro);
+    if (macro == null || (size.ligs == null && size.cols == null)) {
+      throw EditException(
+        'La macro « ${call.name} » n\'a pas de taille réglable : il lui faut un '
+        'paramètre ligs ou cols (entier).',
+      );
+    }
+    final args = _callArgs(macro, call);
+    _putInt(macro, args, size.ligs, ligs, dLigs);
+    _putInt(macro, args, size.cols, cols, dCols);
+    return replaceScreenItem(text, page, index, macroCallText(macro, args));
+  }
+  if (name != 'rectangle' && name != 'paragraphe') {
+    throw EditException(
+      'L\'instruction « $name » n\'a pas de taille à régler.',
+    );
+  }
+  final table = valueAt(text, ['pages', page, 'ecran', index, name]);
+  if (table is! YamlMap) {
+    throw EditException('Cette instruction n\'est pas une table.');
+  }
+  int number(String key) {
+    final v = table[key];
+    if (v is! int) {
+      throw EditException(
+        '« $key » n\'est pas écrit en nombre : modifiez-le dans le texte.',
+      );
+    }
+    return v;
+  }
+
+  final row = table['L'], col = table['C'];
+  final newLigs = (ligs ?? number('ligs') + dLigs).clamp(
+    1,
+    row is int ? 24 - row + 1 : 24,
+  );
+  final newCols = (cols ?? number('cols') + dCols).clamp(
+    1,
+    col is int ? 40 - col + 1 : 40,
+  );
+  var out = setScreenParam(text, page, index, name, 'ligs', newLigs);
+  out = setScreenParam(out, page, index, name, 'cols', newCols);
+  return out;
+}
+
+/// Ajoute l'instruction écrite [item] à la place [at] de l'écran de [page], posée
+/// sur la zone de l'écran qu'on a désignée : son coin en haut à gauche est en
+/// ([top], [left]) et, si [sized] et qu'elle a une taille (`rectangle`,
+/// `paragraphe`, appel de [macro] à paramètres `ligs` ou `cols`), elle prend celle
+/// de la zone, de [height] lignes sur [width] colonnes. Sinon elle garde sa taille
+/// par défaut.
+///
+/// Rend le nouveau texte et la place de l'instruction (une `position` ajoutée
+/// avant un texte la décale d'un cran).
+({String text, int index}) addScreenItemAt(
+  String text,
+  String page,
+  int at,
+  String item, {
+  required int top,
+  required int left,
+  int height = 1,
+  int width = 1,
+  bool sized = false,
+  MacroDefinition? macro,
+}) {
+  var out = insertScreenItem(text, page, at, item);
+  if (sized) {
+    final inserted = screenItems(out, page)[at];
+    final axes = screenItemSizeAxes(inserted, macro);
+    if (axes != null) {
+      // La taille d'abord : à la place d'origine, elle tient toujours dans l'écran.
+      out = resizeScreenItem(
+        out,
+        page,
+        at,
+        0,
+        0,
+        ligs: axes.ligs ? height : null,
+        cols: axes.cols ? width : null,
+      );
+    }
+  }
+  return placeScreenItem(out, page, at, top, left);
+}
+
+/// La zone de saisie [zone] (à partir de 0) de [page] : `zonesaisie` (une ligne :
+/// `L`, `C`, `cols`), `zonemessage` (des lignes entières : `L`, `ligs`) ou la zone
+/// numéro [zone] de `zones`.
+({String kind, YamlMap table, List<Object> path})? _inputZone(
+  String text,
+  String page,
+  int zone,
+) {
+  final base = ['pages', page, 'entree'];
+  final entree = valueAt(text, base);
+  if (entree is! YamlMap) return null;
+  for (final kind in ['zonesaisie', 'zonemessage']) {
+    final t = entree[kind];
+    if (t is YamlMap && zone == 0) {
+      return (kind: kind, table: t, path: [...base, kind]);
+    }
+  }
+  final zones = entree['zones'];
+  if (zones is YamlList && zone >= 0 && zone < zones.length) {
+    final t = zones[zone];
+    if (t is YamlMap) {
+      return (kind: 'zones', table: t, path: [...base, 'zones', zone]);
+    }
+  }
+  return null;
+}
+
+int _zoneInt(YamlMap table, String key) {
+  final v = table[key];
+  if (v is! int) {
+    throw EditException(
+      '« $key » n\'est pas écrit en nombre : modifiez-le dans le texte.',
+    );
+  }
+  return v;
+}
+
+/// Déplace la zone de saisie [zone] de [page] de [dRow] lignes et [dCol]
+/// colonnes. Une `zonemessage` n'a que sa ligne (elle fait toute la largeur) :
+/// [dCol] est sans effet. La zone reste dans l'écran.
+String moveInputZone(
+  String text,
+  String page,
+  int dRow,
+  int dCol, {
+  int zone = 0,
+}) {
+  _requireValid(text);
+  final found = _inputZone(text, page, zone);
+  if (found == null) {
+    throw EditException('Cette page n\'a pas cette zone de saisie.');
+  }
+  final path = found.path;
+  final row = _zoneInt(found.table, 'L');
+  if (found.kind == 'zonemessage') {
+    final ligs = _zoneInt(found.table, 'ligs');
+    return setValue(text, [...path, 'L'], (row + dRow).clamp(1, 24 - ligs + 1));
+  }
+  final col = _zoneInt(found.table, 'C');
+  final cols = _zoneInt(found.table, 'cols');
+  final lines = found.kind == 'zones' && found.table['ligs'] is int
+      ? found.table['ligs'] as int
+      : 1;
+  var out = setValue(text, [
+    ...path,
+    'L',
+  ], (row + dRow).clamp(lines > 1 ? 1 : 0, 24 - lines + 1));
+  out = setValue(out, [...path, 'C'], (col + dCol).clamp(1, 40 - cols + 1));
+  return out;
+}
+
+/// Change la taille de la zone de saisie [zone] de [page] : `cols` d'une
+/// `zonesaisie` de [dCols], `ligs` d'une `zonemessage` de [dLigs], les deux pour
+/// une zone de `zones`. Au moins 1, dans l'écran ; `max` d'une zone de `zones`
+/// est ramené à la surface si elle devient plus petite.
+String resizeInputZone(
+  String text,
+  String page,
+  int dLigs,
+  int dCols, {
+  int zone = 0,
+}) {
+  _requireValid(text);
+  final found = _inputZone(text, page, zone);
+  if (found == null) {
+    throw EditException('Cette page n\'a pas cette zone de saisie.');
+  }
+  final path = found.path;
+  final row = _zoneInt(found.table, 'L');
+  if (found.kind == 'zonemessage') {
+    final ligs = _zoneInt(found.table, 'ligs');
+    return setValue(text, [
+      ...path,
+      'ligs',
+    ], (ligs + dLigs).clamp(1, 24 - row + 1));
+  }
+  final col = _zoneInt(found.table, 'C');
+  final cols = _zoneInt(found.table, 'cols');
+  final newCols = (cols + dCols).clamp(1, 40 - col + 1);
+  if (found.kind == 'zonesaisie') {
+    return setValue(text, [...path, 'cols'], newCols);
+  }
+  // Une zone de `zones` : colonnes et lignes (la clé `ligs` est facultative).
+  final oldLigs = found.table['ligs'] is int ? found.table['ligs'] as int : 1;
+  final newLigs = (oldLigs + dLigs).clamp(1, row == 0 ? 1 : 24 - row + 1);
+  // `max` ne doit jamais dépasser la surface, même entre deux écritures (chaque
+  // état intermédiaire doit rester un service valide) : on le baisse d'abord au
+  // plus petit, puis on le remet à ce que la nouvelle surface permet.
+  var out = text;
+  final max = found.table['max'];
+  var low = max is int ? max : 0;
+  if (max is int) {
+    low = [
+      max,
+      newCols * oldLigs,
+      newCols * newLigs,
+    ].reduce((a, b) => a < b ? a : b);
+    if (low < max) out = setValue(out, [...path, 'max'], low);
+  }
+  out = setValue(out, [...path, 'cols'], newCols);
+  if (found.table.containsKey('ligs') || newLigs != 1) {
+    out = setValue(out, [...path, 'ligs'], newLigs);
+  }
+  if (max is int) {
+    final target = max < newCols * newLigs ? max : newCols * newLigs;
+    if (target != low) out = setValue(out, [...path, 'max'], target);
+  }
+  return out;
+}
+
+// --- Les zones de saisie d'une page ---
+
+/// Le nombre de zones de saisie de [page] (0 sans saisie).
+int inputZoneCount(String text, String page) {
+  final entree = valueAt(text, ['pages', page, 'entree']);
+  if (entree is! YamlMap) return 0;
+  final zones = entree['zones'];
+  if (zones is YamlList) return zones.length;
+  return entree['zonesaisie'] is YamlMap || entree['zonemessage'] is YamlMap
+      ? 1
+      : 0;
+}
+
+/// Une table en ligne : `{L: 5, C: 10, cols: 6}`.
+String _flowMap(Map<String, Object?> map) =>
+    '{${[for (final e in map.entries) '${e.key}: ${_flowScalar(e.value!)}'].join(', ')}}';
+
+/// La zone `zonesaisie` ou `zonemessage` de [entree] écrite comme une zone de
+/// `zones` (`zonemessage` : toute la largeur).
+Map<String, Object?> _asListZone(String kind, YamlMap table) {
+  final plain = _plain(table) as Map<String, Object?>;
+  if (kind == 'zonesaisie') return plain;
+  return {
+    'L': plain['L'],
+    'C': 1,
+    'cols': 40,
+    'ligs': plain['ligs'],
+    for (final e in plain.entries)
+      if (!const {'L', 'ligs'}.contains(e.key)) e.key: e.value,
+  };
+}
+
+/// Un nom de zone libre : `zone1`, `zone2`...
+String _freeZoneName(String text, String page) {
+  final used = <String>{};
+  final entree = valueAt(text, ['pages', page, 'entree']);
+  if (entree is YamlMap && entree['zones'] is YamlList) {
+    for (final z in entree['zones'] as YamlList) {
+      if (z is YamlMap && z['nom'] != null) used.add('${z['nom']}');
+    }
+  }
+  var n = inputZoneCount(text, page) + 1;
+  while (used.contains('zone$n')) {
+    n++;
+  }
+  return 'zone$n';
+}
+
+/// Ajoute une zone de saisie à [page], dont le coin en haut à gauche est en
+/// ([row], [col]) : [cols] colonnes sur [ligs] lignes.
+///
+/// - Une page sans saisie en reçoit une (avec une règle ENVOI qui mène à [next],
+///   la page elle-même par défaut).
+/// - Une page qui a une `zonesaisie` ou une `zonemessage` passe à `zones` : la
+///   zone existante devient la première, la nouvelle la suivante. Cela peut être
+///   refusé (SUITE ou RETOUR sont dans la `validation` : ils changent de zone).
+/// - Une page qui a déjà `zones` en reçoit une de plus à la fin.
+String addInputZone(
+  String text,
+  String page, {
+  required int row,
+  required int col,
+  int cols = 10,
+  int ligs = 1,
+  String? next,
+}) {
+  _requireValid(text);
+  final pages = _pagesOf(_rootOf(text));
+  final node = pages[page];
+  if (node is! YamlMap) throw EditException('Il n\'y a pas de page « $page ».');
+  final name = _freeZoneName(text, page);
+  final zone = _flowMap({
+    'nom': name,
+    'L': row,
+    'C': col,
+    'cols': cols,
+    if (ligs > 1) 'ligs': ligs,
+  });
+  final base = ['pages', page, 'entree'];
+  final entree = node['entree'];
+  final pad = ' ' * node.span.start.column;
+  if (entree is! YamlMap) {
+    if (node.containsKey('exec')) {
+      throw EditException(
+        'La page « $page » lance un programme : elle n\'a pas de saisie.',
+      );
+    }
+    final lines = text.split('\n');
+    final last = _lastLine(node, lines, node.span.start.line);
+    lines.insertAll(last + 1, [
+      '${pad}entree:',
+      '$pad  zones:',
+      '$pad    - $zone',
+      '$pad  validation: [envoi]',
+      '${pad}action:',
+      '$pad  saisies:',
+      '$pad    - ${_ruleText(null, 'envoi', next ?? page)}',
+    ]);
+    return _checked(lines.join('\n'));
+  }
+  if (entree['zones'] is YamlList) {
+    final e = YamlEditor(text)
+      ..appendToList([...base, 'zones'], loadYamlNode(zone));
+    return _checked(e.toString());
+  }
+  // Une zone unique : on la range dans une liste, à sa place dans le texte.
+  for (final kind in const ['zonesaisie', 'zonemessage']) {
+    final table = entree[kind];
+    if (table is! YamlMap) continue;
+    final lines = text.split('\n');
+    YamlNode? keyNode;
+    for (final k in entree.nodes.keys) {
+      if (k is YamlScalar && k.value == kind) keyNode = k;
+    }
+    final start = keyNode!.span.start.line;
+    final end = _lastLine(table, lines, start);
+    final indent = ' ' * keyNode.span.start.column;
+    lines.replaceRange(start, end + 1, [
+      '${indent}zones:',
+      '$indent  - ${_flowMap(_asListZone(kind, table))}',
+      '$indent  - $zone',
+    ]);
+    return _checked(lines.join('\n'));
+  }
+  throw EditException('Cette page n\'a pas de zone de saisie lisible.');
+}
+
+/// Retire la zone [index] de [page]. La dernière zone retirée retire aussi la
+/// saisie de la page (`entree` et `action`) : une saisie n'existe pas sans zone,
+/// ni sans règle.
+String removeInputZone(String text, String page, int index) {
+  _requireValid(text);
+  final entree = valueAt(text, ['pages', page, 'entree']);
+  if (entree is! YamlMap || index < 0 || index >= inputZoneCount(text, page)) {
+    throw EditException('Cette zone de saisie n\'existe pas.');
+  }
+  if (entree['zones'] is YamlList) {
+    return _checked(
+      _removeItem(text, ['pages', page, 'entree', 'zones', index]),
+    );
+  }
+  final base = ['pages', page];
+  return _checked(
+    _cut(_cut(text, [...base, 'action'], comments: false), [
+      ...base,
+      'entree',
+    ], comments: false),
+  );
+}
+
+/// Change la place de la zone [index] de [page] dans l'ordre du curseur (SUITE) :
+/// [delta] -1 la remonte, +1 la descend. Seules les zones de `zones` ont un ordre.
+String moveInputZoneOrder(String text, String page, int index, int delta) {
+  _requireValid(text);
+  final zones = valueAt(text, ['pages', page, 'entree', 'zones']);
+  final to = index + delta;
+  if (zones is! YamlList ||
+      index < 0 ||
+      index >= zones.length ||
+      to < 0 ||
+      to >= zones.length ||
+      delta == 0) {
+    throw EditException('Cette zone ne peut pas bouger.');
+  }
+  return _checked(
+    _swapItems(text, ['pages', page, 'entree', 'zones'], index, to, 'zone'),
+  );
+}
+
+/// Écrit la clé [key] de la zone [index] de [page] (`nom`, `max`, `encre`...) ;
+/// [value] à `null` retire la clé.
+String setInputZoneParam(
+  String text,
+  String page,
+  int index,
+  String key,
+  Object? value,
+) {
+  _requireValid(text);
+  final found = _inputZone(text, page, index);
+  if (found == null) {
+    throw EditException('Cette page n\'a pas cette zone de saisie.');
+  }
+  final path = [...found.path, key];
+  return value == null ? removeValue(text, path) : setValue(text, path, value);
 }

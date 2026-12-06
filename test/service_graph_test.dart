@@ -13,7 +13,7 @@ pages:
   sommaire:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi, sommaire]
     action:
       saisies:
@@ -24,7 +24,7 @@ pages:
   a:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi]
     action:
       saisies:
@@ -34,7 +34,7 @@ pages:
   orpheline:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi]
     action:
       saisies:
@@ -69,7 +69,7 @@ pages:
   a:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi]
     action:
       saisies:
@@ -90,7 +90,7 @@ pages:
   accueil:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [envoi, sommaire]
     action:
       saisies:
@@ -98,7 +98,7 @@ pages:
   aide:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1}
+      zonesaisie: {L: 24, C: 1, cols: 1}
       validation: [retour]
     action:
       saisies:

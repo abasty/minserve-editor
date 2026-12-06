@@ -9,7 +9,7 @@ pages:
   a:
     ecran: [efface]
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 1, couleur: rouge}
+      zonesaisie: {L: 24, C: 1, cols: 1, encre: rouge}
       validation: [envoi, retour]
     action:
       saisies:
@@ -78,6 +78,44 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
   });
 
+  testWidgets('règles : la flèche reste sous la souris après un déplacement', (
+    tester,
+  ) async {
+    await pumpEditor(tester, FakeFiles());
+    final rules = [
+      for (var i = 0; i < 14; i++)
+        '        - {choix: "c$i", touche: envoi, suivant: b}',
+    ];
+    await tester.enterText(
+      find.byKey(const Key('code')),
+      'debut: a\npages:\n  a:\n    ecran: [efface]\n'
+      '    entree: {zonesaisie: {L: 24, C: 1, cols: 3}, validation: [envoi]}\n'
+      '    action:\n      saisies:\n${rules.join('\n')}\n'
+      '  b:\n    ecran: [efface]\n',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('node-a')));
+    await tester.pump();
+    await tester.tap(find.text('Règles'));
+    await tester.pumpAndSettle();
+    final up = find.byKey(const Key('rule-up-9'));
+    await tester.ensureVisible(up);
+    await tester.pumpAndSettle();
+    final spot = tester.getCenter(up);
+    await tester.tapAt(spot);
+    await tester.pumpAndSettle();
+    // La hauteur est la même (le numéro « 10. » est plus large que « 9. » : la
+    // flèche peut glisser de quelques pixels vers la gauche).
+    expect(tester.getCenter(find.byKey(const Key('rule-up-8'))).dy, spot.dy);
+    // Un deuxième clic au même endroit la monte encore.
+    await tester.tapAt(spot);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byKey(const Key('rule-up-7'))).dy, spot.dy);
+    final text = codeText(tester);
+    expect(text.indexOf('"c9"'), lessThan(text.indexOf('"c7"')));
+    expect(text.indexOf('"c7"'), lessThan(text.indexOf('"c8"')));
+  });
+
   testWidgets('règles : réordonner', (tester) async {
     await open(tester, 'Règles');
     await tester.tap(find.byKey(const Key('rule-down-0')));
@@ -101,12 +139,12 @@ void main() {
 
   testWidgets('saisie : changer la longueur et la casse', (tester) async {
     await open(tester, 'Saisie');
-    await submit(tester, const Key('input-longueur-a'), '3');
-    expect(codeText(tester), contains('longueur: 3'));
+    await submit(tester, const Key('input-cols-a'), '3');
+    expect(codeText(tester), contains('cols: 3'));
     await pick(tester, const Key('input-casse'), 'Majuscules');
     expect(codeText(tester), contains('casse: majuscules'));
     // Les autres réglages de la zone sont conservés.
-    expect(codeText(tester), contains('couleur: rouge'));
+    expect(codeText(tester), contains('encre: rouge'));
     await pick(tester, const Key('input-casse'), 'Telle quelle');
     expect(codeText(tester), isNot(contains('casse')));
   });
@@ -115,10 +153,10 @@ void main() {
     tester,
   ) async {
     await open(tester, 'Saisie');
-    await submit(tester, const Key('input-longueur-a'), 'abc');
-    expect(codeText(tester), contains('longueur: 1'));
-    await submit(tester, const Key('input-longueur-a'), '99');
-    expect(codeText(tester), contains('longueur: 1'));
+    await submit(tester, const Key('input-cols-a'), 'abc');
+    expect(codeText(tester), contains('cols: 1'));
+    await submit(tester, const Key('input-cols-a'), '99');
+    expect(codeText(tester), contains('cols: 1'));
     expect(find.byType(SnackBar), findsOneWidget);
   });
 

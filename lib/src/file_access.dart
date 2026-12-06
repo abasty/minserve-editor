@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
@@ -65,6 +66,11 @@ abstract interface class FileAccess {
     String? path,
     bool saveAs = false,
   });
+
+  /// Écrit [bytes] dans un fichier que la personne nomme (proposé : [name]) :
+  /// un export, qui n'est pas le service ouvert. Rend le nom du fichier écrit,
+  /// ou `null` si elle annule.
+  Future<String?> saveBytes(String name, Uint8List bytes);
 }
 
 /// Sélecteur de fichier et téléchargement : marche dans tous les navigateurs.
@@ -111,5 +117,12 @@ class BrowserFileAccess implements FileAccess {
       bytes: utf8.encode(text),
     );
     return OpenedFile(name, text);
+  }
+
+  @override
+  Future<String?> saveBytes(String name, Uint8List bytes) async {
+    // Un téléchargement : le navigateur ne dit pas si on l'a annulé.
+    await FilePicker.platform.saveFile(fileName: name, bytes: bytes);
+    return name;
   }
 }

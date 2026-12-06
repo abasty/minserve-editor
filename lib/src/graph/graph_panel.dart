@@ -2,15 +2,18 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:minserve_core/minserve_core.dart'
-    show Service, ServiceException;
+    show FormInput, MacroDefinition, MessageInput, Service, ServiceException;
 
 import '../split_handle.dart';
 import 'graph_dialogs.dart';
 import '../preview/page_preview.dart';
+import '../preview/screen_pick.dart'
+    show ScreenZone, isZoneItem, zoneIndex, zoneItem;
 import '../preview/test_data.dart';
 import '../assets.dart';
 import 'assets_panel.dart';
 import 'library.dart';
+import 'macro_call.dart';
 import 'minget_panel.dart';
 import 'page_forms.dart';
 import 'screen_form.dart';
@@ -32,6 +35,10 @@ class GraphEditing {
 
 /// Le graphe des pages d'un service : une case par page, une flèche par
 /// transition. Toucher une page la sélectionne et met ses flèches en avant.
+/// Les limites du zoom de la vue graphe.
+const _minZoom = 0.15;
+const _maxZoom = 2.5;
+
 enum _PageTab { overview, rules, input, access, screen, preview }
 
 /// Ce que montre l'aperçu d'une page quand une instruction est choisie.
@@ -104,6 +111,14 @@ class _GraphPanelState extends State<GraphPanel> {
   /// la page entière, l'écran jusqu'à elle, ou elle seule.
   int? _instr;
   _Scope _scope = _Scope.page;
+
+  /// Une instruction qu'on ajoute et dont on attend la place, à désigner sur
+  /// l'aperçu.
+  _PendingAdd? _adding;
+
+  /// La zone de saisie de la page est choisie sur l'aperçu (plutôt qu'une
+  /// instruction).
+  int? _zoneSel;
   final Map<String, String> _testVars = {};
 
   /// Le dernier clic sur un nœud, pour reconnaître le double clic sans
@@ -186,6 +201,41 @@ class _GraphPanelState extends State<GraphPanel> {
       ..scaleByDouble(scale, scale, 1, 1);
   }
 
+  /// Zoome de [factor] autour du centre de la vue (limites de l'`InteractiveViewer`).
+  void _zoomBy(double factor) {
+    if (_viewport.isEmpty) return;
+    final scale = _view.value.getMaxScaleOnAxis();
+    final target = (scale * factor).clamp(_minZoom, _maxZoom);
+    final f = target / scale;
+    final c = _viewport.center(Offset.zero);
+    _view.value =
+        (Matrix4.identity()
+          ..translateByDouble(c.dx, c.dy, 0, 1)
+          ..scaleByDouble(f, f, 1, 1)
+          ..translateByDouble(-c.dx, -c.dy, 0, 1)) *
+        _view.value;
+  }
+
+  /// Zoome sur la page sélectionnée : elle est centrée et occupe environ le tiers
+  /// de la vue.
+  void _zoomToSelection() {
+    final name = _selected;
+    final rect = name == null ? null : widget.layout.rects[name];
+    if (rect == null || _viewport.isEmpty) return;
+    final scale = min(
+      _viewport.width / (rect.width * 3),
+      _viewport.height / (rect.height * 3),
+    ).clamp(_minZoom, _maxZoom);
+    _view.value = Matrix4.identity()
+      ..translateByDouble(
+        _viewport.width / 2 - rect.center.dx * scale,
+        _viewport.height / 2 - rect.center.dy * scale,
+        0,
+        1,
+      )
+      ..scaleByDouble(scale, scale, 1, 1);
+  }
+
   void _center(String name) {
     final rect = widget.layout.rects[name];
     if (rect == null || _viewport.isEmpty) return;
@@ -206,6 +256,8 @@ class _GraphPanelState extends State<GraphPanel> {
       if (_mode == _View.page && name != null && name != _open) {
         _open = name;
         _instr = null;
+        _adding = null;
+        _zoneSel = null;
       }
     });
     if (center && name != null && _mode != _View.page) _center(name);
@@ -216,6 +268,8 @@ class _GraphPanelState extends State<GraphPanel> {
     _open = name;
     _mode = _View.page;
     _instr = null;
+    _adding = null;
+    _zoneSel = null;
   });
 
   /// Montre le graphe, centré sur la page qu'on quitte s'il y en avait une.
@@ -471,6 +525,8 @@ class _GraphPanelState extends State<GraphPanel> {
               _selected = page;
               _open = page;
               _instr = null;
+              _adding = null;
+              _zoneSel = null;
               _tab = _PageTab.screen;
             }),
             color: _previewColor,
@@ -488,6 +544,8 @@ class _GraphPanelState extends State<GraphPanel> {
               _selected = page;
               _open = page;
               _instr = null;
+              _adding = null;
+              _zoneSel = null;
               _tab = _PageTab.screen;
             }),
             editing: widget.editing,
@@ -538,8 +596,8 @@ class _GraphPanelState extends State<GraphPanel> {
                   child: InteractiveViewer(
                     transformationController: _view,
                     constrained: false,
-                    minScale: 0.15,
-                    maxScale: 2.5,
+                    minScale: _minZoom,
+                    maxScale: _maxZoom,
                     boundaryMargin: const EdgeInsets.all(600),
                     child: SizedBox.fromSize(
                       size: widget.layout.size,
@@ -615,6 +673,52 @@ class _GraphPanelState extends State<GraphPanel> {
     final service = widget.service!;
     final text = widget.editing?.text();
     final at = _instrIn(name);
+    final movable = text == null
+        ? const <bool>[]
+        : [for (final i in screenItems(text, name)) _itemPlaceable(i)];
+    final sizes = text == null
+        ? const <SizeAxes?>[]
+        : [
+            for (final i in screenItems(text, name))
+              screenItemSizeAxes(
+                i,
+                service.macros[macroCallName(i.text) ?? ''],
+              ),
+          ];
+    // Les zones de saisie se désignent quand elles se voient : page entière et
+    // zone dessinée (le curseur n'y change rien).
+    final input = service.pages[name]?.input;
+    final zones = <ScreenZone>[];
+    if (input != null && widget.editing != null && _scope == _Scope.page) {
+      final free =
+          input is FormInput; // une zone de `zones` va dans tous les sens
+      for (final z in input.zones) {
+        if (!z.drawFill) {
+          zones.add((
+            top: -1,
+            left: 0,
+            bottom: -1,
+            right: 0,
+            sideways: false,
+            axes: (ligs: false, cols: false),
+          ));
+          continue;
+        }
+        zones.add((
+          top: z.row,
+          left: z.col,
+          bottom: min(24, z.row + z.lines - 1),
+          right: min(40, z.col + z.cols - 1),
+          // `zonemessage` fait toute la largeur : seulement haut et bas.
+          sideways: free || input is! MessageInput,
+          axes: free
+              ? (ligs: true, cols: true)
+              : (input is MessageInput
+                    ? (ligs: true, cols: false)
+                    : (ligs: false, cols: true)),
+        ));
+      }
+    }
     var shown = service;
     String? caption;
     String? notice;
@@ -645,7 +749,318 @@ class _GraphPanelState extends State<GraphPanel> {
       caption: caption,
       notice: notice,
       inputZone: caption == null,
+      // Toucher l'écran choisit l'élément qui a écrit la case, dans l'onglet
+      // Écran (les éléments d'un morceau sont renumérotés à partir de `from`).
+      onPickItem: widget.editing == null ? null : _pickFromPreview,
+      onPickNone:
+          widget.editing == null ||
+              (_tab != _PageTab.screen && _zoneSel == null)
+          ? null
+          : () => setState(() {
+              _instr = null;
+              _zoneSel = null;
+            }),
+      // Glisser un texte, une position, un rectangle, un appel de macro à
+      // paramètres L et C... le déplace.
+      zones: zones,
+      canMove: (item) =>
+          isZoneItem(item) ||
+          (item >= 0 && item < movable.length && movable[item]),
+      onMove: (item, dRow, dCol, anchor) => isZoneItem(item)
+          ? _moveZone(name, zoneIndex(item), dRow, dCol)
+          : _moveItem(name, item, dRow, dCol, anchor),
+      // La poignée de l'instruction choisie règle ses lignes et colonnes.
+      resizeAxes: (item) => isZoneItem(item)
+          ? (zoneIndex(item) < zones.length
+                ? zones[zoneIndex(item)].axes
+                : null)
+          : (item >= 0 && item < sizes.length ? sizes[item] : null),
+      onResize: (item, dLigs, dCols) => isZoneItem(item)
+          ? _resizeZone(name, zoneIndex(item), dLigs, dCols)
+          : _resizeItem(name, item, dLigs, dCols),
+      onDelete: widget.editing == null || (at == null && _zoneSel == null)
+          ? null
+          : () => _deleteSelected(name),
+      adding: _adding != null && (_adding!.zone || _tab == _PageTab.screen),
+      addZone: _adding?.sized ?? false,
+      onAdd: (r1, c1, r2, c2) => _addOnPreview(name, r1, c1, r2, c2),
+      hint: _adding != null && (_adding!.zone || _tab == _PageTab.screen)
+          ? (_adding!.zone
+                ? 'Glissez sur l\'écran pour tracer la zone de saisie (un clic '
+                      'en pose une de 10 colonnes).'
+                : _adding!.sized
+                ? 'Glissez sur l\'écran pour désigner la zone de '
+                      '« ${_adding!.label} » (un simple clic garde sa taille).'
+                : 'Cliquez sur l\'écran pour placer « ${_adding!.label} ».')
+          : null,
+      selectedItem: _zoneSel != null
+          ? zoneItem(_zoneSel!)
+          : (_tab == _PageTab.screen ? at : null),
+      itemOffset: partial && notice == null && _scope == _Scope.only ? at : 0,
     );
+  }
+
+  /// L'instruction [item] se glisse-t-elle sur l'écran ? Une instruction d'écran
+  /// qui a une place (`position`, texte...) ou un appel de macro dont la macro a un
+  /// paramètre `L`.
+  bool _itemPlaceable(ScreenItem item) => item.name == 'macro'
+      ? canPlaceMacroCall(
+          widget.service?.macros[macroCallName(item.text) ?? ''],
+        )
+      : canPlaceScreenItem(item.name);
+
+  /// « Ajouter une instruction » : on choisit l'instruction dans la liste, puis,
+  /// si elle se place sur l'écran, on désigne sa place (et sa taille) sur
+  /// l'aperçu. Une instruction sans place s'ajoute tout de suite.
+  Future<void> _addInstruction(String page) async {
+    final service = widget.service;
+    if (widget.editing == null || service == null) return;
+    final picked = await askInstruction(
+      context,
+      macros: service.macros,
+      library: _library,
+    );
+    if (picked == null || !mounted) return;
+    var item = picked.text;
+    final macro = picked.macro;
+    if (macro != null) {
+      // Un minget qui se place s'ajoute avec ses valeurs par défaut : sa place et
+      // sa taille se désignent sur l'aperçu, le reste se règle après dans le
+      // formulaire. Les autres demandent leurs arguments.
+      final args = macro.arity == 0 || canPlaceMacroCall(macro)
+          ? defaultMingetArgs(macro)
+          : await askMacroCall(context, macro);
+      if (args == null || !mounted) return;
+      item = macroCallText(macro, args);
+    }
+    if (item == null) return;
+    final kind = item.split(':').first.trim();
+    final placeable = macro != null
+        ? canPlaceMacroCall(macro)
+        : canPlaceScreenItem(kind);
+    final sized = macro != null
+        ? macroSizeAxes(macro) != null
+        : (kind == 'rectangle' || kind == 'paragraphe');
+    final pending = _PendingAdd(
+      text: item,
+      label: macro?.name ?? kind,
+      macro: macro,
+      library: picked.library,
+      sized: sized,
+    );
+    if (!placeable) {
+      _commitAdd(page, pending);
+      return;
+    }
+    // L'instruction est choisie : on lui désigne une place sur l'aperçu.
+    setState(() {
+      _tab = _PageTab.screen;
+      _adding = pending;
+    });
+  }
+
+  /// La place désignée sur l'aperçu pour l'instruction en attente.
+  void _addOnPreview(String page, int r1, int c1, int r2, int c2) {
+    final pending = _adding;
+    if (pending == null) return;
+    final top = min(r1, r2).clamp(1, 24);
+    final bottom = max(r1, r2).clamp(1, 24);
+    final dragged = r1 != r2 || c1 != c2;
+    if (pending.zone) {
+      final left = min(c1, c2);
+      _commitZone(
+        page,
+        row: top,
+        col: left,
+        cols: dragged ? (c1 - c2).abs() + 1 : min(10, 41 - left),
+        ligs: dragged ? bottom - top + 1 : 1,
+      );
+      return;
+    }
+    _commitAdd(
+      page,
+      pending,
+      top: top,
+      left: min(c1, c2),
+      height: bottom - top + 1,
+      width: (c1 - c2).abs() + 1,
+      sized: dragged,
+    );
+  }
+
+  /// Écrit l'instruction [pending] dans l'écran de [page], après l'instruction
+  /// choisie (à la fin sinon) ; posée en ([top], [left]) si elle a une place, et
+  /// à la taille de la zone si [sized].
+  void _commitAdd(
+    String page,
+    _PendingAdd pending, {
+    int? top,
+    int? left,
+    int height = 1,
+    int width = 1,
+    bool sized = false,
+  }) {
+    final editing = widget.editing;
+    if (editing == null) return;
+    var index = 0;
+    final done = editing.apply((t) {
+      final chosen = _instrIn(page);
+      final at = chosen == null ? screenItems(t, page).length : chosen + 1;
+      final lib = pending.library;
+      var out = lib == null ? t : addLibraryMacro(t, lib.name, lib.block);
+      if (top == null || left == null) {
+        index = at;
+        return insertScreenItem(out, page, at, pending.text);
+      }
+      final r = addScreenItemAt(
+        out,
+        page,
+        at,
+        pending.text,
+        top: top,
+        left: left,
+        height: height,
+        width: width,
+        sized: sized,
+        macro: pending.macro,
+      );
+      index = r.index;
+      return r.text;
+    });
+    if (done) {
+      setState(() {
+        _instr = index;
+        _adding = null;
+        _tab = _PageTab.screen;
+      });
+    }
+  }
+
+  /// Écrit la zone de saisie tracée sur l'aperçu, et la choisit.
+  void _commitZone(
+    String page, {
+    required int row,
+    required int col,
+    required int cols,
+    required int ligs,
+  }) {
+    final editing = widget.editing;
+    if (editing == null) return;
+    var index = 0;
+    final done = editing.apply((t) {
+      final out = addInputZone(
+        t,
+        page,
+        row: row,
+        col: col,
+        cols: cols.clamp(1, 41 - col),
+        ligs: ligs.clamp(1, 25 - row),
+      );
+      index = inputZoneCount(out, page) - 1;
+      return out;
+    });
+    if (done) {
+      setState(() {
+        _adding = null;
+        _instr = null;
+        _zoneSel = index;
+        _tab = _PageTab.input;
+      });
+    }
+  }
+
+  /// Supprime l'instruction ou la zone de saisie choisie de [page] : plus rien
+  /// n'est choisi. Retirer la dernière zone retire la saisie de la page, après
+  /// confirmation.
+  Future<void> _deleteSelected(String page) async {
+    final zone = _zoneSel;
+    if (zone != null) {
+      final text = widget.editing?.text();
+      if (text != null && inputZoneCount(text, page) == 1) {
+        final rules = _ruleCount(text, page);
+        final ok = await confirmDialog(
+          context,
+          title: 'Retirer la saisie de « $page » ?',
+          body:
+              'C\'est la dernière zone de saisie : la retirer retire aussi la '
+              'saisie de la page, avec ses $rules règle${rules > 1 ? 's' : ''} '
+              '(entree et action).',
+          action: 'Retirer',
+        );
+        if (!ok || !mounted) return;
+      }
+      final done = widget.editing?.apply((t) => removeInputZone(t, page, zone));
+      if (done == true) setState(() => _zoneSel = null);
+      return;
+    }
+    final at = _instrIn(page);
+    if (at == null) return;
+    final done = widget.editing?.apply((t) => removeScreenItem(t, page, at));
+    if (done == true) setState(() => _instr = null);
+  }
+
+  /// Le nombre de règles de [page].
+  int _ruleCount(String text, String page) {
+    final saisies = valueAt(text, ['pages', page, 'action', 'saisies']);
+    return saisies is List ? saisies.length : 0;
+  }
+
+  /// La zone de saisie [zone] de [page] a été glissée.
+  void _moveZone(String page, int zone, int dRow, int dCol) {
+    widget.editing?.apply(
+      (t) => moveInputZone(t, page, dRow, dCol, zone: zone),
+    );
+  }
+
+  /// La poignée de la zone de saisie [zone] de [page] a été glissée.
+  void _resizeZone(String page, int zone, int dLigs, int dCols) {
+    widget.editing?.apply(
+      (t) => resizeInputZone(t, page, dLigs, dCols, zone: zone),
+    );
+  }
+
+  /// La poignée de l'élément [item] a été glissée : [dLigs] lignes et [dCols]
+  /// colonnes de plus.
+  void _resizeItem(String page, int item, int dLigs, int dCols) {
+    widget.editing?.apply((t) => resizeScreenItem(t, page, item, dLigs, dCols));
+  }
+
+  /// L'élément [item] a été glissé de [dRow] lignes et [dCol] colonnes.
+  void _moveItem(
+    String page,
+    int item,
+    int dRow,
+    int dCol,
+    (int, int)? anchor,
+  ) {
+    final editing = widget.editing;
+    if (editing == null) return;
+    var index = item;
+    final done = editing.apply((t) {
+      final r = shiftScreenItem(t, page, item, dRow, dCol, fallback: anchor);
+      index = r.index;
+      return r.text;
+    });
+    if (done) setState(() => _instr = index);
+  }
+
+  /// Un élément de l'écran a été touché sur l'aperçu : on l'ouvre dans l'onglet
+  /// Écran.
+  void _pickFromPreview(int item) {
+    if (isZoneItem(item)) {
+      // Une zone de saisie : on ouvre l'onglet Saisie.
+      setState(() {
+        _tab = _PageTab.input;
+        _instr = null;
+        _zoneSel = zoneIndex(item);
+      });
+      return;
+    }
+    setState(() {
+      _tab = _PageTab.screen;
+      _zoneSel = null;
+      _instr = item;
+    });
   }
 
   /// L'instruction choisie, si elle existe encore dans la page [name].
@@ -657,7 +1072,12 @@ class _GraphPanelState extends State<GraphPanel> {
   }
 
   void _selectInstruction(int i) {
-    if (i != _instr) setState(() => _instr = i);
+    if (i != _instr) {
+      setState(() {
+        _instr = i;
+        _zoneSel = null;
+      });
+    }
   }
 
   Widget _testPanel(String page) {
@@ -719,6 +1139,49 @@ class _GraphPanelState extends State<GraphPanel> {
                   ),
               ],
             ),
+          ),
+          IconButton(
+            key: const Key('add-instruction'),
+            tooltip: _adding != null
+                ? 'Annuler l\'ajout'
+                : 'Ajouter une instruction : on la choisit, puis on désigne '
+                      'sa place sur l\'écran',
+            isSelected: _adding != null,
+            icon: const Icon(Icons.add_box_outlined),
+            selectedIcon: const Icon(Icons.add_box),
+            onPressed: widget.editing == null
+                ? null
+                : (_adding != null
+                      ? () => setState(() => _adding = null)
+                      : () => _addInstruction(name)),
+          ),
+          IconButton(
+            key: const Key('delete-instruction'),
+            tooltip:
+                'Supprimer l\'instruction ou la zone de saisie choisie (Suppr '
+                'sur l\'écran)',
+            icon: const Icon(Icons.delete_outline),
+            onPressed:
+                widget.editing != null &&
+                    ((_tab == _PageTab.screen && _instrIn(name) != null) ||
+                        _zoneSel != null)
+                ? () => _deleteSelected(name)
+                : null,
+          ),
+          IconButton(
+            key: const Key('add-zone'),
+            tooltip: _adding?.zone ?? false
+                ? 'Annuler l\'ajout'
+                : 'Ajouter une zone de saisie : on la trace sur l\'écran',
+            isSelected: _adding?.zone ?? false,
+            icon: const Icon(Icons.input),
+            selectedIcon: const Icon(Icons.input, fill: 1),
+            onPressed: widget.editing == null
+                ? null
+                : ((_adding?.zone ?? false)
+                      ? () => setState(() => _adding = null)
+                      : () =>
+                            setState(() => _adding = const _PendingAdd.zone())),
           ),
           IconButton(
             key: const Key('test-data-toggle'),
@@ -804,6 +1267,25 @@ class _GraphPanelState extends State<GraphPanel> {
               onPressed: _addPage,
             ),
           IconButton(
+            key: const Key('zoom-out'),
+            tooltip: 'Dézoomer',
+            icon: const Icon(Icons.zoom_out),
+            onPressed: () => _zoomBy(1 / 1.25),
+          ),
+          IconButton(
+            key: const Key('zoom-in'),
+            tooltip: 'Zoomer',
+            icon: const Icon(Icons.zoom_in),
+            onPressed: () => _zoomBy(1.25),
+          ),
+          IconButton(
+            key: const Key('zoom-selection'),
+            tooltip: 'Zoomer sur la page sélectionnée',
+            icon: const Icon(Icons.center_focus_strong_outlined),
+            onPressed: _selected == null ? null : _zoomToSelection,
+          ),
+          IconButton(
+            key: const Key('fit-all'),
             tooltip: 'Tout voir',
             icon: const Icon(Icons.fit_screen),
             onPressed: _fit,
@@ -885,6 +1367,35 @@ class _GraphPanelState extends State<GraphPanel> {
     );
   }
 
+  /// Le nombre d'octets envoyés au terminal pour afficher la page [name].
+  Widget _byteCount(Service service, String name) {
+    final n = pageByteCount(
+      service,
+      service.pages[name]!,
+      variables: _testVars,
+      source: AssetsScope.of(context),
+    );
+    if (n == null) return const SizedBox.shrink();
+    final digits = '$n';
+    final grouped = digits.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+$)'),
+      (_) => '\u202f',
+    );
+    return Tooltip(
+      message:
+          'Octets envoyés au terminal pour afficher la page (écran et zone de '
+          'saisie)',
+      child: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Text(
+          '$grouped octets',
+          key: const Key('page-bytes'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+
   Widget _details(String name, {bool pageMode = false}) {
     final graph = widget.graph;
     final node = graph.nodes[name]!;
@@ -926,6 +1437,8 @@ class _GraphPanelState extends State<GraphPanel> {
                       padding: const EdgeInsets.only(right: 8),
                       child: Text(name, style: theme.textTheme.titleMedium),
                     ),
+                    if (pageMode && widget.service?.pages[name] != null)
+                      _byteCount(widget.service!, name),
                     if (widget.onGoToPage != null)
                       TextButton.icon(
                         onPressed: () => widget.onGoToPage!(
@@ -1026,7 +1539,11 @@ class _GraphPanelState extends State<GraphPanel> {
                         ),
                     ],
                     selected: {tab},
-                    onSelectionChanged: (v) => setState(() => _tab = v.single),
+                    onSelectionChanged: (v) => setState(() {
+                      _tab = v.single;
+                      if (_tab != _PageTab.screen) _adding = null;
+                      if (_tab != _PageTab.input) _zoneSel = null;
+                    }),
                   ),
                 ),
               ],
@@ -1047,6 +1564,17 @@ class _GraphPanelState extends State<GraphPanel> {
                   text: editing.text(),
                   apply: editing.apply,
                   onGoToPage: widget.onGoToPage,
+                  selectedZone: _zoneSel,
+                  onSelectZone: (i) => setState(() {
+                    _zoneSel = i;
+                    _instr = null;
+                  }),
+                  onAddZone: () =>
+                      setState(() => _adding = const _PendingAdd.zone()),
+                  onDeleteZone: (i) {
+                    _zoneSel = i;
+                    _deleteSelected(name);
+                  },
                 )
               else if (editing != null && tab == _PageTab.screen)
                 ScreenForm(
@@ -1357,4 +1885,40 @@ class _EdgesPainter extends CustomPainter {
       old.selected != selected ||
       old.hideBack != hideBack ||
       old.scheme != scheme;
+}
+
+/// Une instruction à ajouter, en attente de sa place sur l'aperçu.
+class _PendingAdd {
+  const _PendingAdd({
+    required this.text,
+    required this.label,
+    required this.sized,
+    this.macro,
+    this.library,
+  }) : zone = false;
+
+  /// Une zone de saisie à tracer (et non une instruction de l'écran).
+  const _PendingAdd.zone()
+    : text = '',
+      label = 'zone de saisie',
+      sized = true,
+      macro = null,
+      library = null,
+      zone = true;
+
+  /// Vrai pour une zone de saisie.
+  final bool zone;
+
+  /// L'instruction écrite (avec ses valeurs par défaut).
+  final String text;
+
+  /// Son nom, pour le dire à l'utilisateur.
+  final String label;
+
+  /// Elle a une taille qu'on peut désigner en glissant.
+  final bool sized;
+  final MacroDefinition? macro;
+
+  /// Le modèle de la bibliothèque à copier dans le service avec l'appel.
+  final LibraryMinget? library;
 }

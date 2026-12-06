@@ -113,9 +113,15 @@ class _CodeEditorState extends State<CodeEditor> {
       forceStrutHeight: true,
     );
     final lines = widget.controller.text.split('\n');
-    final charWidth = _charWidth(style);
+    // Les largeurs se mesurent avec l'échelle de texte du système : les numéros
+    // et le texte la subissent, et un numéro qui ne tient pas passerait à la
+    // ligne (tous les suivants seraient décalés).
+    final scaler = MediaQuery.textScalerOf(context);
+    final charWidth = _textWidth('0' * 20, style, scaler) / 20;
     final longest = lines.fold<int>(0, (m, l) => max(m, l.length));
-    final gutterWidth = (lines.length.toString().length + 2) * charWidth;
+    // Le plus large des numéros, et un peu d'air de chaque côté.
+    final gutterWidth =
+        _textWidth('9' * lines.length.toString().length, style, scaler) + 20;
     final bad = widget.highlightLine;
 
     return LayoutBuilder(
@@ -138,6 +144,7 @@ class _CodeEditorState extends State<CodeEditor> {
                   child: Text(
                     [for (var i = 1; i <= lines.length; i++) i].join('\n'),
                     textAlign: TextAlign.right,
+                    softWrap: false,
                     style: style.copyWith(color: scheme.onSurfaceVariant),
                     strutStyle: strut,
                   ),
@@ -191,12 +198,13 @@ class _CodeEditorState extends State<CodeEditor> {
     );
   }
 
-  double _charWidth(TextStyle style) {
+  double _textWidth(String text, TextStyle style, TextScaler scaler) {
     final painter = TextPainter(
-      text: TextSpan(text: '0' * 20, style: style),
+      text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
+      textScaler: scaler,
     )..layout();
-    final width = painter.width / 20;
+    final width = painter.width;
     painter.dispose();
     return width;
   }

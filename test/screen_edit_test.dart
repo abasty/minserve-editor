@@ -10,7 +10,7 @@ pages:
     ecran:
       - efface
       # le titre
-      - position: {ligne: 3, col: 5}
+      - position: {L: 3, C: 5}
       - ecrit: "Bonjour"
       - si:
           connecte: true
@@ -18,7 +18,7 @@ pages:
             - ecrit: "oui"
       - affiche: logo.vdt
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 3}
+      zonesaisie: {L: 24, C: 1, cols: 3}
       validation: [envoi]
     action:
       saisies:
@@ -26,7 +26,7 @@ pages:
   vide:
     ecran: []
     entree:
-      zonesaisie: {ligne: 24, col: 1, longueur: 3}
+      zonesaisie: {L: 24, C: 1, cols: 3}
       validation: [envoi]
     action:
       saisies:
@@ -41,14 +41,14 @@ void main() {
   test('lire les instructions', () {
     final items = screenItems(_service, 'accueil');
     expect(names(_service), ['efface', 'position', 'ecrit', 'si', 'affiche']);
-    expect(items[1].text, 'position: {ligne: 3, col: 5}');
+    expect(items[1].text, 'position: {L: 3, C: 5}');
     expect(items[3].multiline, isTrue);
     expect(items[2].multiline, isFalse);
     expect(screenItems(_service, 'vide'), isEmpty);
   });
 
   test('ajouter au milieu, à la fin, et dans un écran vide', () {
-    var t = insertScreenItem(_service, 'accueil', 2, 'couleur: {texte: jaune}');
+    var t = insertScreenItem(_service, 'accueil', 2, 'couleur: {encre: jaune}');
     expect(names(t), [
       'efface',
       'position',
@@ -59,7 +59,7 @@ void main() {
     ]);
     t = insertScreenItem(t, 'accueil', 6, 'heure');
     expect(names(t).last, 'heure');
-    expect(t, contains('      - couleur: {texte: jaune}\n      - ecrit'));
+    expect(t, contains('      - couleur: {encre: jaune}\n      - ecrit'));
     t = insertScreenItem(t, 'vide', 0, 'efface');
     expect(names(t, 'vide'), ['efface']);
     expect(() => Service.parseString(t), returnsNormally);
@@ -84,9 +84,9 @@ void main() {
       _service,
       'accueil',
       1,
-      'position: {ligne: 10, col: 2}',
+      'position: {L: 10, C: 2}',
     );
-    expect(screenItems(t, 'accueil')[1].text, 'position: {ligne: 10, col: 2}');
+    expect(screenItems(t, 'accueil')[1].text, 'position: {L: 10, C: 2}');
     expect(t, contains('# le titre'));
   });
 
@@ -159,18 +159,18 @@ void main() {
   });
 
   test('écrire et retirer un paramètre', () {
-    var t = setScreenParam(_service, 'accueil', 1, 'position', 'ligne', 10);
-    expect(t, contains('- position: {ligne: 10, col: 5}'));
+    var t = setScreenParam(_service, 'accueil', 1, 'position', 'L', 10);
+    expect(t, contains('- position: {L: 10, C: 5}'));
     // Un texte qui n'est pas un entier est refusé par le serveur.
     expect(
-      () => setScreenParam(t, 'accueil', 1, 'position', 'col', 'x'),
+      () => setScreenParam(t, 'accueil', 1, 'position', 'C', 'x'),
       throwsA(isA<EditException>()),
     );
     // Une clé nouvelle va à la fin ; la retirer laisse une table propre.
-    t = replaceScreenItem(t, 'accueil', 0, 'couleur: {texte: blanc}');
+    t = replaceScreenItem(t, 'accueil', 0, 'couleur: {encre: blanc}');
     t = setScreenParam(t, 'accueil', 0, 'couleur', 'fond', 'rouge');
-    expect(t, contains('- couleur: {texte: blanc, fond: rouge}'));
-    t = setScreenParam(t, 'accueil', 0, 'couleur', 'texte', null);
+    expect(t, contains('- couleur: {encre: blanc, fond: rouge}'));
+    t = setScreenParam(t, 'accueil', 0, 'couleur', 'encre', null);
     expect(t, contains('- couleur: {fond: rouge}'));
     // Une table vide, ou une valeur refusée par le serveur, est refusée.
     expect(
@@ -178,7 +178,7 @@ void main() {
       throwsA(isA<EditException>()),
     );
     expect(
-      () => setScreenParam(t, 'accueil', 1, 'position', 'ligne', 99),
+      () => setScreenParam(t, 'accueil', 1, 'position', 'L', 99),
       throwsA(isA<EditException>()),
     );
     // Un bloc ou une forme qui n'est pas une table en ligne : refus.
@@ -208,7 +208,7 @@ void main() {
 debut: a
 macros:
   trait:
-    - position: {ligne: $1, col: 1}
+    - position: {L: $1, C: 1}
     - repete: {caractere: "-", nombre: 10}
 pages:
   a:
@@ -249,7 +249,7 @@ macros:
       - {nom: ligne, type: entier, defaut: 5, min: 1, max: 24}
       - {nom: texte, type: texte, defaut: "x"}
     ecran:
-      - position: {ligne: $1, col: 1}
+      - position: {L: $1, C: 1}
       - ecrit: $2
 pages:
   a:

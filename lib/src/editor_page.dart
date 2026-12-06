@@ -3,17 +3,21 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:minserve_core/minserve_core.dart' show migrateKeyNames;
 
 import 'asset_drop.dart';
 import 'assets.dart';
 import 'code_editor.dart';
 import 'diagnostics.dart';
+import 'export_dialog.dart';
+import 'export_service.dart';
 import 'file_access.dart';
 import 'graph/graph_dialogs.dart' show confirmDialog;
 import 'graph/graph_panel.dart';
 import 'history.dart';
 import 'settings.dart';
 import 'split_handle.dart';
+import 'web_files.dart' show FileErrors, RecentFolder, WebFileAccess;
 import 'graph/layout.dart';
 import 'graph/page_lines.dart';
 import 'graph/service_edit.dart';
@@ -111,8 +115,18 @@ class _EditorPageState extends State<EditorPage> {
   void initState() {
     super.initState();
     _text.addListener(_edited);
+    // Une écriture qui échoue après coup (un asset dans le dossier du navigateur).
+    final files = widget.files;
+    if (files is WebFileAccess) {
+      files.chooser = _chooseYaml;
+      unawaited(_refreshWebRecents());
+    }
+    if (files is FileErrors) {
+      _errors = (files as FileErrors).errors.listen(_tell);
+    }
     FocusManager.instance.addListener(_focusChanged);
     _useGraph(_diagnostics);
+    _oldKeyNames = _countOldKeyNames(_initialText);
     if (widget.guardClose) {
       // Le moteur du bureau transmet la fermeture de la fenêtre au cadre
       // d'application, qui la demande ici.
@@ -163,6 +177,7 @@ class _EditorPageState extends State<EditorPage> {
     FocusManager.instance.removeListener(_focusChanged);
     _exitListener?.dispose();
     _watch?.cancel();
+    _errors?.cancel();
     _pageFocus.dispose();
     _text.dispose();
     super.dispose();
@@ -229,6 +244,39 @@ class _EditorPageState extends State<EditorPage> {
   void _setDiagnostics(String text) {
     _diagnostics = diagnose(text);
     _useGraph(_diagnostics);
+    _oldKeyNames = _countOldKeyNames(text);
+  }
+
+  /// Le nombre de clés d'écran écrites à l'ancien nom (`ligne`, `col`...) dans le
+  /// texte : le serveur ne les comprend plus, le texte est alors refusé ; 0 si
+  /// le texte n'est pas du YAML.
+  int _oldKeyNames = 0;
+
+  static int _countOldKeyNames(String text) {
+    try {
+      return migrateKeyNames(text).renamed;
+    } on FormatException {
+      return 0;
+    }
+  }
+
+  /// Passe toutes les clés d'écran aux nouveaux noms, en une seule étape
+  /// d'historique. Seuls les mots des clés changent : le reste du texte est
+  /// intact, et s'il reste des erreurs ailleurs, elles s'affichent comme
+  /// d'habitude.
+  void _migrateNames() {
+    var renamed = 0;
+    final done = _applyEdit((text) {
+      final m = migrateKeyNames(text);
+      renamed = m.renamed;
+      return m.text;
+    });
+    if (done && renamed > 0) {
+      _tell(
+        '$renamed clé${renamed > 1 ? 's' : ''} '
+        'renommée${renamed > 1 ? 's' : ''}.',
+      );
+    }
   }
 
   void _goToPage(String name, {String? section, int? rule}) {
@@ -363,6 +411,7 @@ class _EditorPageState extends State<EditorPage> {
   /// Le fichier ouvert est surveillé : quelqu'un d'autre (un autre éditeur, git)
   /// peut le changer.
   StreamSubscription<void>? _watch;
+  StreamSubscription<String>? _errors;
   String? _watched;
 
   /// Le dernier texte vu sur le disque et laissé de côté (« garder ma version ») :
@@ -485,6 +534,30 @@ class _EditorPageState extends State<EditorPage> {
     if (parts.isNotEmpty) _tell(parts.join(' — '));
   }
 
+  /// Les dossiers que le navigateur a gardés (liste « récents » du web).
+  List<RecentFolder> _webRecents = const [];
+
+  Future<void> _refreshWebRecents() async {
+    final files = widget.files;
+    if (files is! WebFileAccess) return;
+    final recents = await files.recentFolders();
+    if (mounted) setState(() => _webRecents = recents);
+  }
+
+  /// Rouvre un dossier gardé : le navigateur redemande l'accès (par ce clic).
+  Future<void> _openWebRecent(RecentFolder recent) async {
+    final files = widget.files;
+    if (files is! WebFileAccess) return;
+    if (!await _confirmDiscard()) return;
+    try {
+      final file = await files.reopen(recent);
+      _load(file.name, file.text, path: file.path);
+    } on FileAccessException catch (e) {
+      _tell(e.message);
+    }
+    await _refreshWebRecents();
+  }
+
   Future<void> _openRecent(String path) async {
     if (!await _confirmDiscard()) return;
     try {
@@ -528,6 +601,24 @@ class _EditorPageState extends State<EditorPage> {
     if (await _confirmDiscard()) _load('service.yaml', newServiceText);
   }
 
+  /// Plusieurs fichiers YAML dans le dossier ouvert : on demande lequel.
+  Future<String?> _chooseYaml(String folder, List<String> files) {
+    return showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Quel fichier ouvrir dans « $folder » ?'),
+        children: [
+          for (final f in files)
+            SimpleDialogOption(
+              key: Key('yaml-choice-$f'),
+              onPressed: () => Navigator.pop(context, f),
+              child: Text(f),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _open() async {
     if (!await _confirmDiscard()) return;
     try {
@@ -536,6 +627,7 @@ class _EditorPageState extends State<EditorPage> {
     } on FileAccessException catch (e) {
       _tell(e.message);
     }
+    await _refreshWebRecents();
   }
 
   /// Enregistre le texte : en place si on connaît le fichier (bureau), sinon
@@ -558,6 +650,57 @@ class _EditorPageState extends State<EditorPage> {
       final saved = file.path;
       if (saved != null) _settings.addRecent(saved);
       _watchPath();
+    } on FileAccessException catch (e) {
+      _tell(e.message);
+    }
+    await _refreshWebRecents();
+  }
+
+  /// Exporte le service (le texte affiché, avec ses assets) en `.tgz`, le même
+  /// format que `minpack pack`. Les raisons de refus sont dites toutes ensemble.
+  Future<void> _export() async {
+    final text = _text.text;
+    final assets = _assetSource;
+    final problems = exportProblems(text, assets);
+    if (problems.isNotEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: const Key('export-problems'),
+          title: const Text('Ce service ne peut pas être exporté'),
+          content: SingleChildScrollView(
+            child: Text(problems.map((p) => '• $p').join('\n')),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fermer'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final info = await showDialog<ExportInfo>(
+      context: context,
+      builder: (context) => ExportDialog(name: suggestServiceName(_name)),
+    );
+    if (info == null || !mounted) return;
+    try {
+      final bytes = exportService(
+        text: text,
+        assets: assets,
+        name: info.name,
+        version: info.version,
+        description: info.description,
+      );
+      final saved = await widget.files.saveBytes(
+        '${info.name}-${info.version}.tgz',
+        bytes,
+      );
+      if (saved != null) _tell('Exporté : $saved (${bytes.length} octets).');
+    } on ExportException catch (e) {
+      _tell(e.problems.join('\n'));
     } on FileAccessException catch (e) {
       _tell(e.message);
     }
@@ -683,17 +826,63 @@ class _EditorPageState extends State<EditorPage> {
                         onPressed: _history.canRedo ? _redoEdit : null,
                       ),
                       const SizedBox(width: 8),
+                      if (_oldKeyNames > 0)
+                        IconButton(
+                          key: const Key('migrate-names'),
+                          tooltip:
+                              'Passer aux nouveaux noms des clés d\'écran '
+                              '(L, C, cols, ligs, encre, fond) : '
+                              '$_oldKeyNames clé${_oldKeyNames > 1 ? 's' : ''} '
+                              'à renommer',
+                          icon: const Icon(Icons.auto_fix_high),
+                          onPressed: _migrateNames,
+                        ),
                       IconButton(
                         tooltip: 'Nouveau',
                         icon: const Icon(Icons.note_add_outlined),
                         onPressed: _new,
                       ),
                       IconButton(
-                        tooltip: 'Ouvrir',
+                        tooltip: widget.files is WebFileAccess
+                            ? 'Ouvrir un dossier de service'
+                            : 'Ouvrir',
                         icon: const Icon(Icons.folder_open),
                         onPressed: _open,
                       ),
-                      if (widget.files.savesInPlace &&
+                      if (_webRecents.isNotEmpty)
+                        PopupMenuButton<Object>(
+                          key: const Key('recent-folders'),
+                          tooltip: 'Dossiers récents (rouvrir)',
+                          icon: const Icon(Icons.history),
+                          onSelected: (recent) {
+                            if (recent is! RecentFolder) {
+                              (widget.files as WebFileAccess)
+                                  .clearRecentFolders()
+                                  .then((_) => _refreshWebRecents());
+                            } else {
+                              _openWebRecent(recent);
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            for (final r in _webRecents)
+                              PopupMenuItem(
+                                key: Key('recent-folder-${r.folder}/${r.file}'),
+                                value: r,
+                                child: Text(
+                                  '${r.folder}/${r.file}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            const PopupMenuDivider(),
+                            const PopupMenuItem(
+                              key: Key('recent-folders-clear'),
+                              value: 'clear',
+                              child: Text('Vider la liste'),
+                            ),
+                          ],
+                        ),
+                      if (widget.files is! WebFileAccess &&
+                          widget.files.savesInPlace &&
                           _settings.recent.isNotEmpty)
                         PopupMenuButton<String>(
                           key: const Key('recent'),
@@ -720,6 +909,12 @@ class _EditorPageState extends State<EditorPage> {
                             ),
                           ],
                         ),
+                      IconButton(
+                        key: const Key('export'),
+                        tooltip: 'Exporter en .tgz (le service et les assets qu\'il affiche)',
+                        icon: const Icon(Icons.inventory_2_outlined),
+                        onPressed: _export,
+                      ),
                       IconButton(
                         tooltip: 'Enregistrer',
                         icon: const Icon(Icons.save_alt),
@@ -884,8 +1079,12 @@ class _EditorPageState extends State<EditorPage> {
           'départ : ${service.start}';
     }
     final line = _diagnostics.line;
-    return line == null
+    final message = line == null
         ? _diagnostics.message!
         : 'ligne $line : ${_diagnostics.message}';
+    // Des clés à l'ancien nom : le bouton de la barre du haut les réécrit.
+    return _oldKeyNames > 0
+        ? '$message — le bouton « nouveaux noms » (baguette) réécrit les clés'
+        : message;
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/yaml_edit.dart';
 
+import 'color_pick.dart';
+import 'row_anchor.dart';
 import 'service_edit.dart';
 
 /// Les formulaires d'une page : règles, saisie, accès. Chaque champ lit sa
@@ -243,94 +245,103 @@ class RulesForm extends StatelessWidget {
         if (k != 'choix' && k != 'touche' && k != 'suivant') '$k',
     ];
     final next = '${rule['suivant']}';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(
-            '${i + 1}.',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          IconButton(
-            key: Key('rule-up-$i'),
-            tooltip: 'Plus tôt',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.arrow_upward, size: 18),
-            onPressed: i == 0
-                ? null
-                : () => apply((t) => moveRule(t, page, i, -1)),
-          ),
-          IconButton(
-            key: Key('rule-down-$i'),
-            tooltip: 'Plus tard',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.arrow_downward, size: 18),
-            onPressed: i == saisies.length - 1
-                ? null
-                : () => apply((t) => moveRule(t, page, i, 1)),
-          ),
-          CommitField(
-            key: Key('rule-choix-$i-$page'),
-            width: 80,
-            label: 'Saisie',
-            value: rule['choix'] == null ? '' : '${rule['choix']}',
-            onCommit: (v) => apply(
-              (t) => v.trim().isEmpty
-                  ? removeValue(t, [...path, 'choix'])
-                  : setValue(
-                      t,
-                      [...path, 'choix'],
-                      wrapAsYamlNode(
-                        v.trim(),
-                        scalarStyle: ScalarStyle.DOUBLE_QUOTED,
-                      ),
-                    ),
+    // La règle monte ou descend : elle reste là où elle était à l'écran, sous la
+    // souris.
+    void move(int delta) {
+      final row = _ruleRowKeys[i]?.currentContext;
+      if (apply((t) => moveRule(t, page, i, delta))) {
+        keepRowInPlace(row, () => _ruleRowKeys[i + delta]?.currentContext);
+      }
+    }
+
+    return KeyedSubtree(
+      key: _ruleRowKeys.putIfAbsent(i, GlobalKey.new),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '${i + 1}.',
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-          ),
-          Pick(
-            key: Key('rule-touche-$i'),
-            width: 130,
-            label: 'Touche',
-            value: '${rule['touche']}',
-            items: _upper(ruleKeys),
-            onChanged: (v) => apply((t) => setValue(t, [...path, 'touche'], v)),
-          ),
-          const Icon(Icons.arrow_forward, size: 16),
-          Pick(
-            key: Key('rule-suivant-$i'),
-            width: 150,
-            label: 'Page',
-            value: next,
-            items: {for (final p in pages) p: p},
-            onChanged: (v) =>
-                apply((t) => setValue(t, [...path, 'suivant'], v)),
-          ),
-          if (extra.isNotEmpty)
-            Tooltip(
-              message:
-                  'Autres réglages de cette règle (${extra.join(', ')}) : '
-                  'à modifier dans le texte.',
-              child: ActionChip(
-                key: Key('rule-extra-$i'),
-                visualDensity: VisualDensity.compact,
-                avatar: const Icon(Icons.code, size: 14),
-                label: Text('+${extra.length}'),
-                onPressed: onGoToPage == null
-                    ? null
-                    : () => onGoToPage!(page, section: 'action', rule: i),
+            IconButton(
+              key: Key('rule-up-$i'),
+              tooltip: 'Plus tôt',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.arrow_upward, size: 18),
+              onPressed: i == 0 ? null : () => move(-1),
+            ),
+            IconButton(
+              key: Key('rule-down-$i'),
+              tooltip: 'Plus tard',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.arrow_downward, size: 18),
+              onPressed: i == saisies.length - 1 ? null : () => move(1),
+            ),
+            CommitField(
+              key: Key('rule-choix-$i-$page'),
+              width: 80,
+              label: 'Saisie',
+              value: rule['choix'] == null ? '' : '${rule['choix']}',
+              onCommit: (v) => apply(
+                (t) => v.trim().isEmpty
+                    ? removeValue(t, [...path, 'choix'])
+                    : setValue(
+                        t,
+                        [...path, 'choix'],
+                        wrapAsYamlNode(
+                          v.trim(),
+                          scalarStyle: ScalarStyle.DOUBLE_QUOTED,
+                        ),
+                      ),
               ),
             ),
-          IconButton(
-            key: Key('rule-delete-$i'),
-            tooltip: 'Supprimer cette règle',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.delete_outline, size: 18),
-            onPressed: () => onRemove(i, next),
-          ),
-        ],
+            Pick(
+              key: Key('rule-touche-$i'),
+              width: 130,
+              label: 'Touche',
+              value: '${rule['touche']}',
+              items: _upper(ruleKeys),
+              onChanged: (v) =>
+                  apply((t) => setValue(t, [...path, 'touche'], v)),
+            ),
+            const Icon(Icons.arrow_forward, size: 16),
+            Pick(
+              key: Key('rule-suivant-$i'),
+              width: 150,
+              label: 'Page',
+              value: next,
+              items: {for (final p in pages) p: p},
+              onChanged: (v) =>
+                  apply((t) => setValue(t, [...path, 'suivant'], v)),
+            ),
+            if (extra.isNotEmpty)
+              Tooltip(
+                message:
+                    'Autres réglages de cette règle (${extra.join(', ')}) : '
+                    'à modifier dans le texte.',
+                child: ActionChip(
+                  key: Key('rule-extra-$i'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.code, size: 14),
+                  label: Text('+${extra.length}'),
+                  onPressed: onGoToPage == null
+                      ? null
+                      : () => onGoToPage!(page, section: 'action', rule: i),
+                ),
+              ),
+            IconButton(
+              key: Key('rule-delete-$i'),
+              tooltip: 'Supprimer cette règle',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.delete_outline, size: 18),
+              onPressed: () => onRemove(i, next),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -345,6 +356,14 @@ const _casses = {
   'capitale': 'Capitale',
 };
 
+/// Une clé par règle (par numéro), pour la garder en place quand elle monte ou
+/// descend.
+final _ruleRowKeys = <int, GlobalKey>{};
+
+/// Une clé par fiche de zone (par numéro) : de quoi retrouver où une fiche est à
+/// l'écran, pour la garder en place quand elle monte ou descend.
+final _zoneCardKeys = <int, GlobalKey>{};
+
 /// La zone de saisie de la page et les touches qui la valident.
 class InputForm extends StatelessWidget {
   const InputForm({
@@ -353,6 +372,10 @@ class InputForm extends StatelessWidget {
     required this.text,
     required this.apply,
     this.onGoToPage,
+    this.selectedZone,
+    this.onSelectZone,
+    this.onAddZone,
+    this.onDeleteZone,
   });
 
   final String page;
@@ -360,15 +383,30 @@ class InputForm extends StatelessWidget {
   final ApplyEdit apply;
   final void Function(String page, {String? section, int? rule})? onGoToPage;
 
+  /// La zone choisie (sur l'aperçu ou ici), son choix, l'ajout d'une zone (à tracer
+  /// sur l'aperçu) et la suppression d'une zone : c'est l'écran de la page qui les
+  /// gère.
+  final int? selectedZone;
+  final ValueChanged<int>? onSelectZone;
+  final VoidCallback? onAddZone;
+  final ValueChanged<int>? onDeleteZone;
+
   List<Object> get _base => ['pages', page, 'entree'];
 
   @override
   Widget build(BuildContext context) {
     final entree = valueAt(text, _base);
     if (entree is! YamlMap) {
-      return const Text(
-        'Cette page n\'a pas de saisie : on n\'y attend aucune touche. '
-        'Ajouter une règle (onglet « Règles ») lui en donne une.',
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Cette page n\'a pas de saisie : on n\'y attend aucune touche. '
+            'Ajouter une règle (onglet « Règles ») ou une zone de saisie lui en '
+            'donne une.',
+          ),
+          _addZoneButton(),
+        ],
       );
     }
     final zone = entree['zonesaisie'];
@@ -379,10 +417,15 @@ class InputForm extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (zone is YamlMap)
-          _zone(context, zone)
-        else
+        if (zone is YamlMap) ...[
+          _zone(context, zone),
+          _addZoneButton(),
+        ] else if (entree['zones'] is YamlList)
+          _zones(context, entree['zones'] as YamlList)
+        else ...[
           _message(context, entree),
+          _addZoneButton(),
+        ],
         const SizedBox(height: 8),
         const Text('Touches qui valident la saisie :'),
         Wrap(
@@ -428,15 +471,7 @@ class InputForm extends StatelessWidget {
   }
 
   Widget _zone(BuildContext context, YamlMap zone) {
-    final known = {
-      'ligne',
-      'col',
-      'longueur',
-      'curseur',
-      'casse',
-      'regex',
-      'erreur',
-    };
+    final known = {'L', 'C', 'cols', 'curseur', 'casse', 'regex', 'erreur'};
     final other = [
       for (final k in zone.keys)
         if (!known.contains(k)) '$k',
@@ -448,9 +483,9 @@ class InputForm extends StatelessWidget {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _int(zone, 'ligne', 'Ligne'),
-        _int(zone, 'col', 'Colonne'),
-        _int(zone, 'longueur', 'Longueur'),
+        _int(zone, 'L', 'Ligne'),
+        _int(zone, 'C', 'Colonne'),
+        _int(zone, 'cols', 'Longueur'),
         Pick(
           key: const Key('input-curseur'),
           width: 130,
@@ -517,6 +552,255 @@ class InputForm extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  /// Les zones d'une page à plusieurs zones, dans l'ordre où le curseur les
+  /// parcourt (SUITE et RETOUR) : une fiche par zone.
+  Widget _zones(BuildContext context, YamlList zones) {
+    return Column(
+      key: const Key('input-zones'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          zones.length == 1
+              ? 'Une zone de saisie :'
+              : '${zones.length} zones de saisie, dans l\'ordre où le curseur '
+                    'les parcourt (SUITE et RETOUR) :',
+        ),
+        const SizedBox(height: 4),
+        for (var i = 0; i < zones.length; i++)
+          _zoneCard(context, i, zones[i], zones.length),
+        _addZoneButton(),
+      ],
+    );
+  }
+
+  /// Le bouton qui lance le tracé d'une nouvelle zone sur l'aperçu.
+  Widget _addZoneButton() {
+    final add = onAddZone;
+    if (add == null) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const Key('add-zone-form'),
+        onPressed: add,
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('Ajouter une zone (à tracer sur l\'aperçu)'),
+      ),
+    );
+  }
+
+  /// La fiche de la zone [i] : sa place, sa forme, ses attributs et ses contrôles.
+  Widget _zoneCard(BuildContext context, int i, Object? zone, int count) {
+    final scheme = Theme.of(context).colorScheme;
+    if (zone is! YamlMap) {
+      return Text('${i + 1}. (à lire dans le texte)');
+    }
+    bool write(String key, Object? value) =>
+        apply((t) => setInputZoneParam(t, page, i, key, value));
+    // La zone monte ou descend : elle reste choisie à sa nouvelle place.
+    void move(int delta) {
+      final row = _zoneCardKeys[i]?.currentContext;
+      if (apply((t) => moveInputZoneOrder(t, page, i, delta))) {
+        onSelectZone?.call(i + delta);
+        // La fiche reste là où elle était à l'écran : la souris est toujours sur
+        // sa flèche.
+        keepRowInPlace(row, () => _zoneCardKeys[i + delta]?.currentContext);
+      }
+    }
+
+    String text(String key) => zone[key] == null ? '' : '${zone[key]}';
+    Widget number(String key, String label, {required bool required}) =>
+        CommitField(
+          key: Key('zone-$i-$key'),
+          width: 78,
+          label: label,
+          value: text(key),
+          onCommit: (v) {
+            final s = v.trim();
+            if (s.isEmpty) return required ? false : write(key, null);
+            final n = int.tryParse(s);
+            return n == null ? false : write(key, n);
+          },
+        );
+    Widget flag(String key, String label, Object on) => FilterChip(
+      key: Key('zone-$i-$key'),
+      visualDensity: VisualDensity.compact,
+      label: Text(label),
+      selected: zone[key] != null && zone[key] != false,
+      onSelected: (v) => write(key, v ? on : null),
+    );
+    const known = {
+      'nom',
+      'L',
+      'C',
+      'cols',
+      'ligs',
+      'max',
+      'curseur',
+      'encre',
+      'inversion',
+      'clignote',
+      'masque',
+      'casse',
+      'regex',
+      'erreur',
+    };
+    final other = [
+      for (final k in zone.keys)
+        if (!known.contains(k)) '$k',
+    ];
+    final selected = selectedZone == i;
+    return KeyedSubtree(
+      key: _zoneCardKeys.putIfAbsent(i, GlobalKey.new),
+      child: Card(
+        key: Key('zone-card-$i'),
+        margin: const EdgeInsets.only(bottom: 6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(
+            color: selected ? scheme.primary : scheme.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onSelectZone == null ? null : () => onSelectZone!(i),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'Zone ${i + 1}',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      key: Key('zone-up-$i'),
+                      tooltip: 'Plus tôt dans l\'ordre du curseur',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.arrow_upward, size: 18),
+                      onPressed: i == 0 ? null : () => move(-1),
+                    ),
+                    IconButton(
+                      key: Key('zone-down-$i'),
+                      tooltip: 'Plus tard dans l\'ordre du curseur',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.arrow_downward, size: 18),
+                      onPressed: i == count - 1 ? null : () => move(1),
+                    ),
+                    IconButton(
+                      key: Key('zone-delete-$i'),
+                      tooltip: 'Supprimer cette zone',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      onPressed: onDeleteZone == null
+                          ? null
+                          : () => onDeleteZone!(i),
+                    ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    CommitField(
+                      key: Key('zone-$i-nom'),
+                      width: 110,
+                      label: 'Nom (variable)',
+                      value: text('nom'),
+                      onCommit: (v) =>
+                          write('nom', v.trim().isEmpty ? null : v.trim()),
+                    ),
+                    number('L', 'Ligne', required: true),
+                    number('C', 'Colonne', required: true),
+                    number('cols', 'Largeur', required: true),
+                    number('ligs', 'Lignes', required: false),
+                    number('max', 'Max', required: false),
+                    ColorPick(
+                      key: Key('zone-$i-encre'),
+                      label: 'encre',
+                      value: text('encre'),
+                      required: false,
+                      onChanged: (v) => write('encre', v.isEmpty ? null : v),
+                    ),
+                    Pick(
+                      key: Key('zone-$i-curseur'),
+                      width: 120,
+                      label: 'Curseur',
+                      value: text('curseur').isEmpty
+                          ? 'visible'
+                          : text('curseur'),
+                      items: const {
+                        'visible': 'Visible',
+                        'invisible': 'Invisible',
+                      },
+                      onChanged: (v) =>
+                          write('curseur', v == 'visible' ? null : v),
+                    ),
+                    Pick(
+                      key: Key('zone-$i-casse'),
+                      width: 130,
+                      label: 'Casse',
+                      value: text('casse'),
+                      items: _casses,
+                      onChanged: (v) => write('casse', v.isEmpty ? null : v),
+                    ),
+                    flag('inversion', 'Inversion', 'actif'),
+                    flag('clignote', 'Clignote', 'actif'),
+                    flag('masque', 'Masquée', true),
+                    CommitField(
+                      key: Key('zone-$i-regex'),
+                      width: 190,
+                      label: 'Forme attendue (regex)',
+                      value: text('regex'),
+                      onCommit: (v) => v.isEmpty
+                          ? apply(
+                              (t) => setInputZoneParam(
+                                setInputZoneParam(t, page, i, 'erreur', null),
+                                page,
+                                i,
+                                'regex',
+                                null,
+                              ),
+                            )
+                          : write('regex', v),
+                    ),
+                    if (text('regex').isNotEmpty)
+                      CommitField(
+                        key: Key('zone-$i-erreur'),
+                        width: 200,
+                        label: 'Message si refusée',
+                        value: text('erreur'),
+                        onCommit: (v) => write('erreur', v.isEmpty ? null : v),
+                      ),
+                    if (other.isNotEmpty)
+                      Tooltip(
+                        message:
+                            'Autres réglages (${other.join(', ')}) : à modifier '
+                            'dans le texte.',
+                        child: ActionChip(
+                          key: Key('zone-$i-extra'),
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(Icons.code, size: 14),
+                          label: Text('+${other.length}'),
+                          onPressed: onGoToPage == null
+                              ? null
+                              : () => onGoToPage!(page, section: 'entree'),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
