@@ -69,6 +69,13 @@ pour les boîtes d'ouverture et d'enregistrement ; rien n'est publié. Sur le bu
 réécrit le fichier ouvert, « Enregistrer sous… » (Ctrl+Maj+S) en choisit un autre, et
 `minserve_editor service.yaml` ouvre un fichier au départ. Déposer des fichiers sur la fenêtre les ajoute au dossier `assets` du service. L'onglet **Assets** liste ces fichiers (quelles pages les affichent, lesquels manquent), montre leur écran et permet de les supprimer.
 
+**Essayer le service avec le vrai serveur** : l'aperçu de l'éditeur n'a ni comptes, ni base, ni programmes
+`exec`. Une fois le service enregistré, dans un terminal :
+`minserve -s mon-service/service.yaml` (le serveur installé par le paquet Debian de Minserve, ou
+`dart run bin/minserve.dart -s ...` depuis ses sources), puis ouvrir Minterm sur `ws://127.0.0.1:8705`. Le serveur
+relit le service à chaque nouvelle connexion : on enregistre dans l'éditeur, on se reconnecte. Voir le manuel de
+Minserve, §13.1 (base d'essai dans `.minserve/`, programmes `exec`, comptes).
+
 **Exporter** (le bouton en forme de boîte, dans la barre) fabrique le `.tgz` du service : le YAML affiché, les
 fichiers du dossier `assets` **que le service affiche** (les autres restent dehors) et un manifeste (nom, version, description, empreintes), dans le même format que
 `minpack pack` (le code est celui de `minserve_core`, identique dans le navigateur et sur le bureau). Ce `.tgz`
