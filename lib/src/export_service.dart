@@ -80,7 +80,14 @@ List<String> exportProblems(String text, AssetSource? assets) {
   return problems.toSet().toList();
 }
 
-/// L'archive `.tgz` du service [text] : le même format que `minpack pack`. Lance
+/// Les fichiers de `assets/` que [service] affiche (sans `./`, sans doublon).
+List<String> _usedAssets(Service service) => {
+  for (final path in service.assetPaths)
+    path.startsWith('./') ? path.substring(2) : path,
+}.toList();
+
+/// L'archive `.tgz` du service [text] : le même format que `minpack pack`, avec
+/// seulement les fichiers de `assets/` que le service affiche. Lance
 /// [ExportException] si le service n'est pas exportable (voir [exportProblems])
 /// ou si [name] ou [version] ne conviennent pas.
 Uint8List exportService({
@@ -95,7 +102,7 @@ Uint8List exportService({
   final files = <String, Uint8List>{};
   try {
     if (assets != null) {
-      for (final path in assets.list()) {
+      for (final path in _usedAssets(diagnose(text).service!)) {
         files['assets/$path'] = assets.read(path);
       }
     }

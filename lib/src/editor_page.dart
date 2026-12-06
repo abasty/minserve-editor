@@ -911,7 +911,7 @@ class _EditorPageState extends State<EditorPage> {
                         ),
                       IconButton(
                         key: const Key('export'),
-                        tooltip: 'Exporter en .tgz (service et assets)',
+                        tooltip: 'Exporter en .tgz (le service et les assets qu\'il affiche)',
                         icon: const Icon(Icons.inventory_2_outlined),
                         onPressed: _export,
                       ),

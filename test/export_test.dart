@@ -118,8 +118,6 @@ void main() {
             'service.yaml',
             'assets/',
             'assets/logo.vdt',
-            'assets/sous/',
-            'assets/sous/b.vdt',
           ]),
         );
         expect(files['service.yaml'], _withLogo);

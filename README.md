@@ -70,7 +70,7 @@ réécrit le fichier ouvert, « Enregistrer sous… » (Ctrl+Maj+S) en choisit u
 `minserve_editor service.yaml` ouvre un fichier au départ. Déposer des fichiers sur la fenêtre les ajoute au dossier `assets` du service. L'onglet **Assets** liste ces fichiers (quelles pages les affichent, lesquels manquent), montre leur écran et permet de les supprimer.
 
 **Exporter** (le bouton en forme de boîte, dans la barre) fabrique le `.tgz` du service : le YAML affiché, les
-fichiers du dossier `assets` et un manifeste (nom, version, description, empreintes), dans le même format que
+fichiers du dossier `assets` **que le service affiche** (les autres restent dehors) et un manifeste (nom, version, description, empreintes), dans le même format que
 `minpack pack` (le code est celui de `minserve_core`, identique dans le navigateur et sur le bureau). Ce `.tgz`
 s'installe avec `minctl install` ou `minctl update`. L'éditeur ne gère pas les programmes : un service dont une
 page `exec` lance un script ou un jeu de `programs/` ou `games/` n'est pas exporté (la boîte dit pourquoi) ; pour
