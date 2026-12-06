@@ -378,6 +378,10 @@ class WebFileAccess implements FileAccess, FileErrors {
     return OpenedFile(name, text, path: _pathOf(session));
   }
 
+  @override
+  Future<String?> saveBytes(String name, Uint8List bytes) =>
+      const BrowserFileAccess().saveBytes(name, bytes);
+
   Future<void> _write(
     DirectoryBackend backend,
     String name,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,15 @@ class FakeFiles implements FileAccess {
 
   @override
   final bool savesInPlace;
+
+  /// Les exports : nom proposé et octets.
+  final exported = <(String, Uint8List)>[];
+
+  @override
+  Future<String?> saveBytes(String name, Uint8List bytes) async {
+    exported.add((name, bytes));
+    return name;
+  }
 
   /// Les assets que « le disque » donne au service enregistré.
   AssetSource? assets;

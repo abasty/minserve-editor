@@ -9,6 +9,8 @@ import 'asset_drop.dart';
 import 'assets.dart';
 import 'code_editor.dart';
 import 'diagnostics.dart';
+import 'export_dialog.dart';
+import 'export_service.dart';
 import 'file_access.dart';
 import 'graph/graph_dialogs.dart' show confirmDialog;
 import 'graph/graph_panel.dart';
@@ -654,6 +656,56 @@ class _EditorPageState extends State<EditorPage> {
     await _refreshWebRecents();
   }
 
+  /// Exporte le service (le texte affiché, avec ses assets) en `.tgz`, le même
+  /// format que `minpack pack`. Les raisons de refus sont dites toutes ensemble.
+  Future<void> _export() async {
+    final text = _text.text;
+    final assets = _assetSource;
+    final problems = exportProblems(text, assets);
+    if (problems.isNotEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: const Key('export-problems'),
+          title: const Text('Ce service ne peut pas être exporté'),
+          content: SingleChildScrollView(
+            child: Text(problems.map((p) => '• $p').join('\n')),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fermer'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final info = await showDialog<ExportInfo>(
+      context: context,
+      builder: (context) => ExportDialog(name: suggestServiceName(_name)),
+    );
+    if (info == null || !mounted) return;
+    try {
+      final bytes = exportService(
+        text: text,
+        assets: assets,
+        name: info.name,
+        version: info.version,
+        description: info.description,
+      );
+      final saved = await widget.files.saveBytes(
+        '${info.name}-${info.version}.tgz',
+        bytes,
+      );
+      if (saved != null) _tell('Exporté : $saved (${bytes.length} octets).');
+    } on ExportException catch (e) {
+      _tell(e.problems.join('\n'));
+    } on FileAccessException catch (e) {
+      _tell(e.message);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -857,6 +909,12 @@ class _EditorPageState extends State<EditorPage> {
                             ),
                           ],
                         ),
+                      IconButton(
+                        key: const Key('export'),
+                        tooltip: 'Exporter en .tgz (service et assets)',
+                        icon: const Icon(Icons.inventory_2_outlined),
+                        onPressed: _export,
+                      ),
                       IconButton(
                         tooltip: 'Enregistrer',
                         icon: const Icon(Icons.save_alt),
